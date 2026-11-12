@@ -1,3 +1,99 @@
 # Hostpanel Coinbase Commerce plugin
 
-A payment gateway plugin for Hostpanel, owned and published by Innovayse.
+[Hostpanel](https://github.com/innovayse/hostpanel) |
+[Documentation](https://hostpanel.innovayse.com/docs/) |
+[Payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) |
+[Discord](https://discord.gg/NfqTkyTgD)
+
+**Configuration.** The settings are listed below. For how payment gateways are set up and how online payments are confirmed, see the [payment gateway guide](https://hostpanel.innovayse.com/docs/payments/gateways) in the Hostpanel documentation.
+
+A payment gateway plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse. Clients pay an invoice in crypto on Coinbase's own hosted payment page, priced in the invoice currency; the plugin reports the state of the payment to the host and refunds a paid payment on request. It is an external plugin: a separate .NET class library that references only the published `Hostpanel.Sdk` package.
+
+- Plugin id: `coinbasecommerce`, type `Payment`, manifest version 2.
+- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- Target: `net8.0`.
+- API: the Checkouts API of Coinbase Business, on `https://business.coinbase.com/api/v1/checkouts` (live) and `https://business.coinbase.com/sandbox/api/v1/checkouts` (sandbox).
+- License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
+
+## Why the Checkouts API
+
+The original Commerce Charge API (`POST https://api.commerce.coinbase.com/charges`) is the older product. Coinbase's own migration guide recommends the Checkouts API as its replacement, the Commerce documentation pages are gone from the current developer documentation, and the Commerce host did not answer when this plugin was written. The Checkouts API does the same job: the server creates a hosted checkout for a fiat amount, reads it back by id with its status, and needs no webhook. It also documents a refund call, which the Charge API did not. It needs a Coinbase Business account and an API key of the Coinbase Developer Platform.
+
+## What it does
+
+| Host operation | Checkouts API | Notes |
+|---|---|---|
+| Start a payment | `POST /api/v1/checkouts` | One checkout with the amount as decimal text (at most two decimals, written exactly from the host's minor units, never rounded), the invoice currency as a fiat code (Coinbase converts it to USDC when the checkout is created), the description (the invoice text, else the order number, cut to 500 characters), the order number as `metadata.reference`, and the return address as `successRedirectUrl` and `failRedirectUrl`. The host makes the order number unique per attempt, so it also makes the `X-Idempotency-Key` (a version 4 UUID derived from it by hashing): a retry of the same attempt never creates a second checkout. The checkout id must be 24 lower case hexadecimal characters, the payment page must be an `https` address on `payments.coinbase.com` (default port, no user info; the path is not pinned) before it is handed to the payer, and a checkout that reports another original amount or currency than the one asked for, or leaves either out, is refused. The return address must be an absolute `https` address, the amount above zero and the order number 1 to 100 characters. |
+| Read the status | `GET /api/v1/checkouts/{id}` | Only `COMPLETED` is `Paid`, with the checkout id as transaction id and the original amount and currency, which the host compares with the invoice, but only when the answer checks out: it is the checkout that was asked for, its `fiatCurrency` equals the configured currency exactly and its `fiatAmount` reads exactly as a positive amount (no sign, exponent, group separator or third decimal). `PARTIALLY_REFUNDED` is `Paid` for the net amount, the original amount less the refunds that have not failed, so the host refuses it as a short payment; when the refunds cannot be read in the currency or take back everything it is `Pending`. `REFUNDED` is `Declined` and logs a warning, because the host may still hold the credit for the invoice and needs a look. Anything else that says paid is `Pending` and logs a warning, so it credits nothing. `EXPIRED`, `DEACTIVATED` and `FAILED` are `Declined`. `ACTIVE`, `PROCESSING` and any status this plugin does not know are `Pending` (an unknown one also logs a warning). The Checkouts API has no state for a payment that is too small or too late, so such a checkout simply stays `ACTIVE` or `PROCESSING` and is never paid. A status word must equal the spelling Coinbase documents, case included, from one table, so a different case, a list such as `ACTIVE,DEACTIVATED` or a word with a space never reads as a status. The raw status handed to the host is the name of the status the plugin read (`Completed`, `Unknown`), never the text of the answer. A checkout Coinbase does not know (a 404 that names the documented `not_found` error type; any other 404, such as an HTML page of a proxy or an answer with no error type, proves nothing and is raised as a refusal, never declined) is `Declined`, unless it knows it in the other environment: then the plugin raises a mode mismatch refusal, because the checkout was made in the other mode. Every other refusal, a rate limit (429), an outage (5xx), a timeout and an answer that is too large or from another host are raised, never read as a state, so the host asks again. |
+| Refund | `GET /api/v1/checkouts/{id}`, then `POST /api/v1/checkouts/{id}/refund` | Full or partial, only for a checkout whose money was received: `COMPLETED`, and also `PARTIALLY_REFUNDED` and `REFUNDED`, so that a retry of a refund that already succeeded still finds its refund and answers its id. The host's refund id becomes the `X-Idempotency-Key` (hashed into a version 4 UUID) and, inside the `reason`, the mark of the refund. A retry first reads the checkout and its refunds, looks the mark up among the refunds that have not failed and answers the id of the refund found, so it cannot refund twice even after Coinbase has forgotten the key; the mark is searched before any amount is read, so a refund that carries no fiat amount does not stop the retry of a refund that already succeeded. The refunds already made are added up in the configured currency (a failed one counts for nothing, any other counts, even one whose status is not understood); when that total minus what the host recorded already covers the amount and no refund carries the mark, a retry cannot be told from a new refund and nothing is sent. A refund made outside the host, for example in the Coinbase dashboard, raises that total without the host recording it, so a later refund can end as a retry that cannot be told from a new refund; the plugin fails closed and sends nothing, and the administrator must check the refunds of the checkout at Coinbase before refunding again. A checkout made in another currency than the configured one, or a refund whose amount cannot be read exactly, stops the refund before anything is sent. The refund Coinbase answers must have an id of 24 lower case hexadecimal characters and be `PENDING` or `COMPLETED`, or the refund is refused. The overload without a host refund id is refused with `NotSupportedException`, because a retry of it could refund twice; the host calls the other one. Coinbase pays a refund back in USDC; the call returns when the refund is accepted, which can be before it is completed. |
+
+There is no cancel operation: a checkout nobody pays expires on Coinbase's side, so the plugin does not implement `IPaymentCancelPlugin`.
+
+Failures are typed. A call that fails raises `CoinbaseCommerceApiException` (kind: timeout, transport, unreadable answer, answer too large, answer from another address, not found for a 404 that names the documented `not_found` error type, rate limited for 429, server error for 5xx, refused for every other failure status, a 404 without that error type included; the message holds the operation, the kind, the HTTP status and an error type from the documented list of twelve, and nothing else, and the exception keeps no inner exception, so a network error never shows up in a printed exception; a body that breaks while it is read is a transport failure). An answer is read only up to 1 MiB, whatever its status, and only when it comes over `https` from `business.coinbase.com`: the host's HTTP client follows redirects on its own, so the plugin checks the final address of every answer and refuses one that ended elsewhere. The 30 second timeout of a call runs on a `TimeProvider`. A refusal the plugin makes itself raises `CoinbaseCommerceRefusalException` (kind: mode mismatch, not paid, answer for another resource, amounts unreadable, retry ambiguous, missing checkout id, foreign redirect, missing refund id, checkout unknown, refund not accepted, amount mismatch).
+
+Minimum amounts: Coinbase sets a smallest amount for a checkout and for a refund, and the documentation pages read do not state it, so the plugin does not copy a number. A payment or refund below it is refused by Coinbase with a failure status and raised as `CoinbaseCommerceApiException`, and nothing is created. The sandbox caps a refund at 2.00 USD, so test refunds there with an amount of 2.00 or less. Amounts: the host's minor units are written as decimal text in one place. The currency list is limited to the currencies whose minor unit has two decimals and the whole-unit yen and won, because the Checkouts API takes at most two decimals.
+
+## Authentication
+
+Every call carries a bearer token that the plugin signs itself, as the Coinbase Developer Platform documents: a JWT with the algorithm `ES256`, the key name as `kid` and `sub`, the issuer `cdp`, a random `nonce` in the header, a life of two minutes, and a `uri` claim that names the one request it is good for (`GET business.coinbase.com/api/v1/checkouts/{id}`). A new token is signed for each call. The API key goes only into the signature of the token, never into a header, a log line or a message. The plugin signs with an **ECDSA** key on the P-256 curve, which the developer portal offers next to the default Ed25519 algorithm; create the key with the ECDSA algorithm, because the .NET 8 class library has no Ed25519 and an Ed25519 key is refused before any call.
+
+## Settings
+
+Configured on the Integrations page after installing the plugin.
+
+| Key | Type | Required | Meaning |
+|---|---|---|---|
+| `mode` | select: `sandbox`, `live` | yes | Which environment is called. The two use the same host and the same API keys and differ by the `/sandbox` path segment. An empty value means sandbox; any other value (even `Live` in another case) is refused, so a typo cannot reach real money. The labels are shown in English, Russian and Armenian. |
+| `api_key_name` | text | yes | The name of the API key, for example `organizations/{organization-id}/apiKeys/{key-id}`. Visible ASCII, no space, at most 256 characters. |
+| `api_key_secret` | secret | yes | The private key of that API key, the PEM text that starts with `-----BEGIN EC PRIVATE KEY-----`. It may be pasted on one line with `\n` in place of each line break. Stored encrypted by the host and never logged. A text that is not the PEM of a P-256 key is refused before any call, and the message does not repeat it. |
+| `currency` | select (32 currencies) | yes | The one currency the plugin prices invoices in. The host offers Coinbase Commerce only for invoices in this currency. While the saved currency is one the plugin cannot price in, the gateway reports an empty currency code that matches no invoice (it never throws while the host lists gateways), and a payment is refused with a message naming the setting. The code must equal the listed code exactly, case included. |
+
+A checkout made in one environment is unknown in the other. The plugin tells such a checkout from one that never existed by asking the other environment with the same key; the key needs no second setting.
+
+## No webhook
+
+The plugin has no webhook route and declares no external origin. The SDK gives a callback no way to settle a payment, and the Checkouts API documents polling the checkout as the alternative to a webhook, so payments settle through `GetStatusAsync`, which the host's reconciliation polls and which always reads Coinbase's own state.
+
+## What the Coinbase documentation confirms, and what is still assumed
+
+The plugin follows the published documentation of the Checkouts API (overview, create, get and refund pages, the migration guide from Commerce, the sandbox page and the key authentication page, read in November 2026). Nothing has been run against Coinbase from this repository, because the tests never reach the network and no account was used.
+
+Confirmed in the documentation:
+
+- `POST /api/v1/checkouts` takes `amount` (at most two decimals), `currency` (USDC, or a fiat code that is converted to USDC when the checkout is created), `description`, `metadata`, `successRedirectUrl` and `failRedirectUrl` (https only) and an optional `X-Idempotency-Key` that is a version 4 UUID. It answers `201` with `id` (24 hexadecimal characters), `url`, `status`, and, for a fiat checkout, `fiatAmount` and `fiatCurrency`.
+- `GET /api/v1/checkouts/{id}` reads a checkout, with its `refunds` when there are any. The status words are `ACTIVE`, `PROCESSING`, `DEACTIVATED`, `EXPIRED`, `COMPLETED`, `FAILED`, `REFUNDED` and `PARTIALLY_REFUNDED`, and Coinbase says to poll until `COMPLETED`, `FAILED`, `EXPIRED` or `DEACTIVATED` and to fulfil only on `COMPLETED`, never on a redirect or an `ACTIVE` read.
+- `POST /api/v1/checkouts/{id}/refund` takes `amount`, an optional `currency` (the original fiat currency when omitted) and a `reason` of at most 500 characters, only for a `COMPLETED` or `PARTIALLY_REFUNDED` checkout, and answers the checkout and the refund (`PENDING`, `COMPLETED` or `FAILED`).
+- The sandbox is the same API behind `/sandbox`, with the same keys and the same token format.
+- An API key with the View scope (`rat#view`) is enough to create, read and refund checkouts; the refund call needs no other scope.
+- The error body names an `errorType` from a list of twelve, and every call is limited to a 256 KiB request.
+
+Still assumed:
+
+- The `uri` claim of the token is `METHOD host/path` with no query, and for the sandbox the path includes `/sandbox`. The Business authentication page, which is the one for this API, shows this form with the `cdp` issuer and no `aud` claim, so the plugin sends none.
+- `fiatAmount` and `fiatCurrency` are present on a checkout made in any fiat currency, USD included. The documentation says they are present "if payment was created with a fiat currency". A checkout without them is never paid by this plugin.
+- Every currency on the list is a fiat currency the Checkouts API converts. The documentation names USD, EUR, SGD and GBP "etc." and gives no full list.
+- The refunds of a checkout carry their `reason`, `fiatAmount` and `fiatCurrency` when the refund was asked in a fiat currency, so a retry can find its refund by the mark in the reason and add the refunds up.
+- The hosted payment page of the sandbox is on `payments.coinbase.com` too, the host of the documentation example for the live page, `https://payments.coinbase.com/payment-links/...`. The plugin pins the host and not the path; if the sandbox serves its pages elsewhere, the payment is refused as a foreign redirect and the pin has to move.
+- A checkout of one environment answers 404 in the other.
+- A payment that is too small or too late leaves the checkout `ACTIVE` or `PROCESSING`. The documentation does not describe underpayment, overpayment or a late payment, so the plugin cannot tell them apart and never pays them.
+- A crypto refund is paid back to the payer by Coinbase, in USDC, without a step by the merchant. The documentation says the refund call "initiates" a refund and gives it a status, but not how long it takes.
+- The idempotency key of a refund is remembered long enough for a retry. The plugin does not rely on it alone: the mark in the reason finds an earlier refund after the key is forgotten.
+
+## Marketplace listing
+
+The cover and three screenshots are in `screenshots/` and ship in the package, each 1600 by 1000 pixels; their editable SVG sources are in `design/`. Only generic example data is shown.
+
+## Brand assets
+
+The plugin icon, the cover and the screenshots show the official Coinbase wordmark, taken unaltered from the logo download of the Coinbase press page, https://www.coinbase.com/en-gb/press (the file `Coinbase_Wordmark.svg` in `coinbase_logos.zip`, linked from the "Brand assets" section). The icon is that file exactly as downloaded, with only `role="img"` and a `<title>` added; the cover and the screenshots embed the same paths and style unchanged and only scale them. The Coinbase name and wordmark belong to their owner and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
+
+## Development
+
+Rules for changing this repository are in [rules/](rules/README.md). Build and test in a container with the repository's `.editorconfig`; warnings are errors:
+
+```bash
+dotnet build -p:NuGetAudit=false
+dotnet test --no-build
+```
+
+Releases are made only by a maintainer, as described in [rules/plugin.md](rules/plugin.md).

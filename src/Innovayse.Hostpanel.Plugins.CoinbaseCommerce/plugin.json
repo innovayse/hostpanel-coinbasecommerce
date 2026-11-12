@@ -1,0 +1,239 @@
+{
+  "manifestVersion": 2,
+  "id": "coinbasecommerce",
+  "name": "Coinbase Commerce",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Crypto payments through Coinbase hosted checkout, priced in your currency, with status reads and refunds that are safe to retry.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#0052FF",
+  "tags": [
+    "payments",
+    "checkout",
+    "crypto",
+    "stablecoin",
+    "usdc",
+    "coinbase"
+  ],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application.CoinbaseCommercePaymentGateway",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-coinbasecommerce#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-coinbasecommerce/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "settings": [
+    {
+      "key": "mode",
+      "label": "setting.mode",
+      "type": "select",
+      "required": true,
+      "default": "sandbox",
+      "description": "setting.mode.help",
+      "options": [
+        {
+          "value": "sandbox",
+          "label": "setting.mode.sandbox"
+        },
+        {
+          "value": "live",
+          "label": "setting.mode.live"
+        }
+      ]
+    },
+    {
+      "key": "api_key_name",
+      "label": "setting.apiKeyName",
+      "type": "text",
+      "required": true,
+      "description": "setting.apiKeyName.help"
+    },
+    {
+      "key": "api_key_secret",
+      "label": "setting.apiKeySecret",
+      "type": "secret",
+      "required": true,
+      "description": "setting.apiKeySecret.help"
+    },
+    {
+      "key": "currency",
+      "label": "setting.currency",
+      "type": "select",
+      "required": true,
+      "default": "USD",
+      "description": "setting.currency.help",
+      "options": [
+        {
+          "value": "AED",
+          "label": "AED"
+        },
+        {
+          "value": "AUD",
+          "label": "AUD"
+        },
+        {
+          "value": "BGN",
+          "label": "BGN"
+        },
+        {
+          "value": "BRL",
+          "label": "BRL"
+        },
+        {
+          "value": "CAD",
+          "label": "CAD"
+        },
+        {
+          "value": "CHF",
+          "label": "CHF"
+        },
+        {
+          "value": "CNY",
+          "label": "CNY"
+        },
+        {
+          "value": "CZK",
+          "label": "CZK"
+        },
+        {
+          "value": "DKK",
+          "label": "DKK"
+        },
+        {
+          "value": "EUR",
+          "label": "EUR"
+        },
+        {
+          "value": "GBP",
+          "label": "GBP"
+        },
+        {
+          "value": "HKD",
+          "label": "HKD"
+        },
+        {
+          "value": "HUF",
+          "label": "HUF"
+        },
+        {
+          "value": "ILS",
+          "label": "ILS"
+        },
+        {
+          "value": "INR",
+          "label": "INR"
+        },
+        {
+          "value": "JPY",
+          "label": "JPY"
+        },
+        {
+          "value": "KRW",
+          "label": "KRW"
+        },
+        {
+          "value": "MXN",
+          "label": "MXN"
+        },
+        {
+          "value": "MYR",
+          "label": "MYR"
+        },
+        {
+          "value": "NOK",
+          "label": "NOK"
+        },
+        {
+          "value": "NZD",
+          "label": "NZD"
+        },
+        {
+          "value": "PHP",
+          "label": "PHP"
+        },
+        {
+          "value": "PLN",
+          "label": "PLN"
+        },
+        {
+          "value": "QAR",
+          "label": "QAR"
+        },
+        {
+          "value": "RON",
+          "label": "RON"
+        },
+        {
+          "value": "SAR",
+          "label": "SAR"
+        },
+        {
+          "value": "SEK",
+          "label": "SEK"
+        },
+        {
+          "value": "SGD",
+          "label": "SGD"
+        },
+        {
+          "value": "THB",
+          "label": "THB"
+        },
+        {
+          "value": "TRY",
+          "label": "TRY"
+        },
+        {
+          "value": "USD",
+          "label": "USD"
+        },
+        {
+          "value": "ZAR",
+          "label": "ZAR"
+        }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.mode": "Mode",
+      "setting.mode.help": "Sandbox uses simulated payments and moves no money. Switch to Live when you are ready to take real payments.",
+      "setting.mode.sandbox": "Sandbox (no real money)",
+      "setting.mode.live": "Live (real money)",
+      "setting.apiKeyName": "API key name",
+      "setting.apiKeyName.help": "The name of the API key created in the Coinbase Developer Platform, for example organizations/your-organization-id/apiKeys/your-key-id. The key needs at least the View permission of the Checkouts API.",
+      "setting.apiKeySecret": "API key private key",
+      "setting.apiKeySecret.help": "The private key of that API key, the PEM text that starts with -----BEGIN EC PRIVATE KEY-----. It may be pasted on one line with \\n in place of each line break. Create the key with the ECDSA signature algorithm; a key made with the default Ed25519 algorithm is refused.",
+      "setting.currency": "Currency",
+      "setting.currency.help": "The one currency invoices are priced in. Coinbase converts the amount to USDC when the checkout is created. Invoices in any other currency are not offered Coinbase Commerce."
+    },
+    "ru": {
+      "setting.mode": "Режим",
+      "setting.mode.help": "Песочница использует имитацию платежей и не двигает деньги. Переключайтесь на боевой режим, когда готовы принимать реальные платежи.",
+      "setting.mode.sandbox": "Песочница (без реальных денег)",
+      "setting.mode.live": "Боевой (реальные деньги)",
+      "setting.apiKeyName": "Имя API-ключа",
+      "setting.apiKeyName.help": "Имя API-ключа, созданного в Coinbase Developer Platform, например organizations/your-organization-id/apiKeys/your-key-id. Ключу нужно как минимум право View для Checkouts API.",
+      "setting.apiKeySecret": "Закрытый ключ API",
+      "setting.apiKeySecret.help": "Закрытый ключ этого API-ключа, текст PEM, который начинается с -----BEGIN EC PRIVATE KEY-----. Его можно вставить одной строкой, заменив каждый перенос строки на \\n. Создавайте ключ с алгоритмом подписи ECDSA; ключ с алгоритмом Ed25519 по умолчанию отклоняется.",
+      "setting.currency": "Валюта",
+      "setting.currency.help": "Единственная валюта, в которой выставляются счета. Coinbase переводит сумму в USDC при создании оплаты. Счета в другой валюте не получают Coinbase Commerce."
+    },
+    "hy": {
+      "setting.mode": "Ռեժիմ",
+      "setting.mode.help": "Ավազարկղը օգտագործում է մոդելավորված վճարումներ և գումար չի տեղափոխում։ Live անցեք, երբ պատրաստ եք ընդունել իրական վճարումներ։",
+      "setting.mode.sandbox": "Ավազարկղ (առանց իրական գումարի)",
+      "setting.mode.live": "Իրական (իրական գումար)",
+      "setting.apiKeyName": "API բանալու անունը",
+      "setting.apiKeyName.help": "Coinbase Developer Platform-ում ստեղծված API բանալու անունը, օրինակ՝ organizations/your-organization-id/apiKeys/your-key-id։ Բանալուն պետք է առնվազն View իրավունք Checkouts API-ի համար։",
+      "setting.apiKeySecret": "API-ի գաղտնի բանալի",
+      "setting.apiKeySecret.help": "Այդ API բանալու գաղտնի բանալին՝ PEM տեքստ, որը սկսվում է -----BEGIN EC PRIVATE KEY----- տողով։ Այն կարելի է մտցնել մեկ տողով՝ տողադարձերը փոխարինելով \\n-ով։ Ստեղծեք բանալին ECDSA ստորագրման ալգորիթմով. լռելյայն Ed25519 ալգորիթմով բանալին մերժվում է։",
+      "setting.currency": "Արժույթ",
+      "setting.currency.help": "Միակ արժույթը, որով հաշիվներ են դուրս գրվում։ Coinbase-ը գումարը USDC է վերածում վճարումը ստեղծելիս։ Այլ արժույթով հաշիվներին Coinbase Commerce չի առաջարկվում։"
+    }
+  }
+}

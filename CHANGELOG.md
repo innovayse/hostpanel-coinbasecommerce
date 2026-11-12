@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this plugin are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the plugin follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0]
+
+The first release; the version in `plugin.json` and the project is 1.0.0, and the release tag is `v1.0.0`.
+
+### Added
+
+- Coinbase Commerce payment gateway plugin published by Innovayse, built against `Hostpanel.Sdk` 3.5.0, manifest version 2, on the Checkouts API of Coinbase Business, the successor of the Commerce charges API.
+- Payments through a hosted checkout priced in the invoice currency, which Coinbase converts to USDC. The order number is the metadata reference and, hashed, the idempotency key, so a retry of an attempt creates no second checkout. The payer is redirected only to an `https` address on `payments.coinbase.com`, a checkout that reports no original amount or currency, or another one than asked for, is refused, and the return address must be an absolute `https` address.
+- A status read of the checkout. A payment is `Paid` only when the checkout is completed and the answer checks out: it is the checkout that was asked for, its original currency equals the configured currency exactly and its original amount is a positive amount read exactly. A partially refunded checkout is `Paid` for the net amount, the original amount less the refunds that have not failed, so the host refuses a short payment. A refunded checkout is `Declined` with a warning, because the host may still hold the credit and needs a look. Anything else that says paid is `Pending` and logs a warning. Expired, deactivated and failed checkouts are `Declined`; open, processing and unknown statuses are `Pending`. A status word matches one documented spelling exactly, case included, from one table, and the raw status handed to the host is the name of the status read.
+- Only a checkout Coinbase does not know in either environment is `Declined`. Every refusal, rate limit, outage and timeout is raised, so the host asks again. A checkout found only in the other environment is raised as a mode mismatch.
+- Full and partial refunds of a checkout whose money was received (completed, partially refunded or refunded, so a retry of a refund that already succeeded still finds it), safe to retry: the host's refund id is the idempotency key and, inside the reason, the mark of the refund, a retry looks the mark up among the refunds of the checkout, and a refund is not sent when the refunds made so far cannot be read exactly or already cover it with no earlier refund to answer. The overload without a host refund id is refused.
+- Typed failures: `CoinbaseCommerceApiException` carries a kind (timeout, transport, unreadable answer, answer too large, answer from another address, not found, rate limited, server error, refused) and keeps no inner exception, and `CoinbaseCommerceRefusalException` carries a kind for every refusal the plugin makes itself. The error type in a message is bounded to the twelve documented types. The 30 second timeout of a call and the life of each signed token run on a `TimeProvider`.
+- Authentication with a bearer token signed by the plugin for each call with an ECDSA P-256 API key, sent only in the `Authorization` header and never logged or reported.
+- Typed settings: mode (sandbox or live, with English, Russian and Armenian labels), API key name, API key private key (a secret, which may be pasted on one line), and currency, with English, Russian and Armenian texts. The currency code never throws while the host lists gateways.
+- Answers are read up to 1 MiB and only over `https` from `business.coinbase.com`.
+- No webhook and no external origin: the SDK gives a callback no way to settle a payment, so settlement is the host's polling of the status.
+- The plugin icon, the cover and the screenshots show the official Coinbase wordmark, taken unaltered from the logo download of the Coinbase press page (only a role and a title are added to the icon). The cover and screenshots are in `screenshots/`, with their SVG sources in `design/`, shipped in the package.
+- Unit tests over a fake HTTP handler and a fake clock, a layer architecture test, the house rules in `rules/`, `ci.yml` and a signed `release.yml`.
