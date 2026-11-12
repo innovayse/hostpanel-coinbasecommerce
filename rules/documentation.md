@@ -23,6 +23,8 @@ sentence.
 | Interface implementation | `/// <inheritdoc/>`; the interface carries the whole contract |
 | Test method | `<summary>` stating the scenario and the expected outcome |
 
+A `<summary>` is written in block form: the tags on their own lines with the text between them.
+
 A `<param>` that repeats the parameter name (`<param name="city">City</param>`) is not
 documentation. Say what the value is for, its units, its vocabulary (`"sandbox"`, `"live"`) and
 what null means.

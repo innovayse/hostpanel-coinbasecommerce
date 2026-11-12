@@ -42,6 +42,10 @@ Enforced by `.editorconfig` (`csharp_prefer_braces = true:error`, `IDE0011` as a
   on an enum has no `_` arm that silently allows: the default arm throws or refuses.
 - **Async all the way.** `Async` suffix, `CancellationToken ct` last and forwarded to every
   awaited call. No `async void`, no `.Result`, no `.Wait()`.
+- **Lines stay within 120 characters, wrapped by hand.** Never break before `=>`, inside a generic argument
+  list or inside a collection expression; wrap at a parameter, an argument or an operator instead.
+- **Usings are sorted**, `System` first, and unused ones are an error.
+- **Sealed test classes.** A test class is `public sealed`; a helper in `Support/` is `internal sealed`.
 - **No magic numbers or strings.** A limit, a header name, an endpoint path or a vendor error
   name is a documented `const`. Closed value sets are enums, not string literals.
 - **Money is integer minor units** inside the plugin. Conversion to the vendor's decimal text

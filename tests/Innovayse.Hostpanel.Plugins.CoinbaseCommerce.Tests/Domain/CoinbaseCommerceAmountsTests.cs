@@ -1,4 +1,5 @@
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
+using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Domain;
 
@@ -7,11 +8,6 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Domain;
 /// </summary>
 public sealed class CoinbaseCommerceAmountsTests
 {
-    /// <summary>
-    /// A currency with a cent.
-    /// </summary>
-    private static readonly CoinbaseCommerceCurrency Euro = new("EUR", "978", 2);
-
     /// <summary>
     /// A currency with no minor unit.
     /// </summary>
@@ -31,7 +27,7 @@ public sealed class CoinbaseCommerceAmountsTests
     [InlineData(9_999_999_999_999L, "99999999999.99", "9999999999999")]
     public void ToText_WritesTheAmountExactly(long minor, string euro, string yen)
     {
-        Assert.Equal(euro, CoinbaseCommerceAmounts.ToText(minor, Euro));
+        Assert.Equal(euro, CoinbaseCommerceAmounts.ToText(minor, CoinbaseCommerceSamples.Euro));
         Assert.Equal(yen, CoinbaseCommerceAmounts.ToText(minor, Yen));
     }
 
@@ -41,7 +37,8 @@ public sealed class CoinbaseCommerceAmountsTests
     [Fact]
     public void ToText_ANegativeAmount_IsRefused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => CoinbaseCommerceAmounts.ToText(-1, Euro));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => CoinbaseCommerceAmounts.ToText(-1, CoinbaseCommerceSamples.Euro));
     }
 
     /// <summary>
@@ -59,7 +56,7 @@ public sealed class CoinbaseCommerceAmountsTests
     [InlineData("007.05", 705L)]
     public void TryParseMinor_ReadsAnExactAmount(string text, long expected)
     {
-        Assert.True(CoinbaseCommerceAmounts.TryParseMinor(text, Euro, out var minor));
+        Assert.True(CoinbaseCommerceAmounts.TryParseMinor(text, CoinbaseCommerceSamples.Euro, out var minor));
         Assert.Equal(expected, minor);
     }
 
@@ -88,7 +85,7 @@ public sealed class CoinbaseCommerceAmountsTests
     [InlineData("1000000000000000")]
     public void TryParseMinor_ATextThatIsNotAnExactAmount_DoesNotRead(string? text)
     {
-        Assert.False(CoinbaseCommerceAmounts.TryParseMinor(text, Euro, out var minor));
+        Assert.False(CoinbaseCommerceAmounts.TryParseMinor(text, CoinbaseCommerceSamples.Euro, out var minor));
         Assert.Equal(0L, minor);
     }
 
@@ -98,7 +95,10 @@ public sealed class CoinbaseCommerceAmountsTests
     [Fact]
     public void TryParseMinor_TheLongestWholePart_ReadsWithoutWrapping()
     {
-        Assert.True(CoinbaseCommerceAmounts.TryParseMinor("999999999999999.99", Euro, out var minor));
+        Assert.True(CoinbaseCommerceAmounts.TryParseMinor(
+            "999999999999999.99",
+            CoinbaseCommerceSamples.Euro,
+            out var minor));
         Assert.Equal(99_999_999_999_999_999L, minor);
     }
 
@@ -131,10 +131,10 @@ public sealed class CoinbaseCommerceAmountsTests
     [InlineData(123_456_789L)]
     public void ToText_ReadsBackToTheSameAmount(long minor)
     {
-        var euroText = CoinbaseCommerceAmounts.ToText(minor, Euro);
+        var euroText = CoinbaseCommerceAmounts.ToText(minor, CoinbaseCommerceSamples.Euro);
         var yenText = CoinbaseCommerceAmounts.ToText(minor, Yen);
 
-        Assert.True(CoinbaseCommerceAmounts.TryParseMinor(euroText, Euro, out var euros));
+        Assert.True(CoinbaseCommerceAmounts.TryParseMinor(euroText, CoinbaseCommerceSamples.Euro, out var euros));
         Assert.True(CoinbaseCommerceAmounts.TryParseMinor(yenText, Yen, out var yen));
         Assert.Equal(minor, euros);
         Assert.Equal(minor, yen);

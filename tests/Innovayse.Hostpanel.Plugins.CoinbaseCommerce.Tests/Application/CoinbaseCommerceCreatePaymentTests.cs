@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Exceptions;
@@ -15,16 +14,6 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Application;
 /// </summary>
 public sealed class CoinbaseCommerceCreatePaymentTests
 {
-    /// <summary>
-    /// The payment every test starts unless it needs another: 25.00 in the currency of the harness.
-    /// </summary>
-    private static readonly PaymentInstruction Instruction = new(
-        "INV-1001-1",
-        2500,
-        "https://billing.example.test/return",
-        "Invoice 1001",
-        "en");
-
     /// <summary>
     /// Sets up the reply of a checkout create on the sandbox path.
     /// </summary>
@@ -48,7 +37,7 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness();
         ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE"));
 
-        var session = await harness.Gateway.CreatePaymentAsync(Instruction, default);
+        var session = await harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default);
 
         Assert.Equal(CoinbaseCommerceSamples.CheckoutId, session.GatewayOrderId);
         Assert.Equal(CoinbaseCommerceSamples.PaymentUrl, session.RedirectUrl);
@@ -70,9 +59,11 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness();
         ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE"));
 
-        await harness.Gateway.CreatePaymentAsync(Instruction, default);
-        await harness.Gateway.CreatePaymentAsync(Instruction, default);
-        await harness.Gateway.CreatePaymentAsync(Instruction with { OrderNumber = "INV-1001-2" }, default);
+        await harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default);
+        await harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default);
+        await harness.Gateway.CreatePaymentAsync(
+            CoinbaseCommerceSamples.Instruction with { OrderNumber = "INV-1001-2" },
+            default);
 
         var keys = harness.Handler.Requests.Select(r => r.Headers["X-Idempotency-Key"]).ToList();
         Assert.Equal(keys[0], keys[1]);
@@ -93,7 +84,7 @@ public sealed class CoinbaseCommerceCreatePaymentTests
             HttpStatusCode.Created,
             CoinbaseCommerceSamples.Checkout("ACTIVE"));
 
-        await harness.Gateway.CreatePaymentAsync(Instruction, default);
+        await harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default);
 
         Assert.Equal("/api/v1/checkouts", Assert.Single(harness.Handler.Requests).Path);
     }
@@ -107,7 +98,9 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness(new Dictionary<string, string?> { ["currency"] = "JPY" });
         ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE", "3000", "JPY"));
 
-        await harness.Gateway.CreatePaymentAsync(Instruction with { AmountMinor = 3000 }, default);
+        await harness.Gateway.CreatePaymentAsync(
+            CoinbaseCommerceSamples.Instruction with { AmountMinor = 3000 },
+            default);
 
         using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body);
         Assert.Equal("3000", body.RootElement.GetProperty("amount").GetString());
@@ -126,7 +119,9 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness();
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction with { AmountMinor = amountMinor }, default));
+            () => harness.Gateway.CreatePaymentAsync(
+                CoinbaseCommerceSamples.Instruction with { AmountMinor = amountMinor },
+                default));
 
         Assert.Empty(harness.Handler.Requests);
     }
@@ -143,7 +138,9 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness();
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction with { OrderNumber = orderNumber }, default));
+            () => harness.Gateway.CreatePaymentAsync(
+                CoinbaseCommerceSamples.Instruction with { OrderNumber = orderNumber },
+                default));
 
         Assert.Empty(harness.Handler.Requests);
     }
@@ -157,9 +154,13 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness();
         ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE"));
 
-        await harness.Gateway.CreatePaymentAsync(Instruction with { OrderNumber = new string('a', 100) }, default);
+        await harness.Gateway.CreatePaymentAsync(
+            CoinbaseCommerceSamples.Instruction with { OrderNumber = new string('a', 100) },
+            default);
         await Assert.ThrowsAsync<ArgumentException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction with { OrderNumber = new string('a', 101) }, default));
+            () => harness.Gateway.CreatePaymentAsync(
+                CoinbaseCommerceSamples.Instruction with { OrderNumber = new string('a', 101) },
+                default));
 
         Assert.Single(harness.Handler.Requests);
     }
@@ -178,7 +179,9 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness();
 
         await Assert.ThrowsAsync<ArgumentException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction with { ReturnUrl = returnUrl }, default));
+            () => harness.Gateway.CreatePaymentAsync(
+                CoinbaseCommerceSamples.Instruction with { ReturnUrl = returnUrl },
+                default));
 
         Assert.Empty(harness.Handler.Requests);
     }
@@ -203,7 +206,7 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         var harness = new GatewayHarness(new Dictionary<string, string?> { ["currency"] = "AMD" });
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction, default));
+            () => harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default));
 
         Assert.Contains("'currency'", ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
@@ -225,7 +228,7 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE", id: id));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction, default));
+            () => harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default));
 
         Assert.Equal(CoinbaseCommerceRefusalKind.MissingCheckoutId, ex.Kind);
     }
@@ -247,47 +250,38 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE", url: url));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction, default));
+            () => harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default));
 
         Assert.Equal(CoinbaseCommerceRefusalKind.ForeignRedirect, ex.Kind);
         Assert.DoesNotContain("evil", ex.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// A checkout that reports another amount or currency than the one asked for is refused.
+    /// A checkout that reports another amount or currency than the one asked for, or leaves either out, is refused: a
+    /// checkout that cannot be checked is never handed to the payer.
     /// </summary>
-    /// <param name="fiatAmount">The amount the answer carries.</param>
-    /// <param name="fiatCurrency">The currency the answer carries.</param>
+    /// <param name="fiatAmount">The amount the answer carries; <see langword="null"/> leaves it out.</param>
+    /// <param name="fiatCurrency">The currency the answer carries; <see langword="null"/> leaves it out.</param>
     [Theory]
     [InlineData("30.00", "EUR")]
     [InlineData("25.00", "USD")]
     [InlineData("25.001", "EUR")]
     [InlineData("abc", "EUR")]
     [InlineData("25.00", "eur")]
-    public async Task CreatePayment_ACheckoutOfAnotherAmountOrCurrency_IsRefused(string fiatAmount, string fiatCurrency)
+    [InlineData(null, "EUR")]
+    [InlineData("25.00", null)]
+    [InlineData(null, null)]
+    public async Task CreatePayment_ACheckoutOfAnotherAmountOrCurrency_IsRefused(
+        string? fiatAmount,
+        string? fiatCurrency)
     {
         var harness = new GatewayHarness();
         ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE", fiatAmount, fiatCurrency));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction, default));
+            () => harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default));
 
         Assert.Equal(CoinbaseCommerceRefusalKind.AmountMismatch, ex.Kind);
-    }
-
-    /// <summary>
-    /// A checkout that reports neither the original amount nor the currency is accepted: every status read checks them
-    /// again before it believes a payment.
-    /// </summary>
-    [Fact]
-    public async Task CreatePayment_ACheckoutThatReportsNoOriginalAmount_IsAccepted()
-    {
-        var harness = new GatewayHarness();
-        ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE", null, null));
-
-        var session = await harness.Gateway.CreatePaymentAsync(Instruction, default);
-
-        Assert.Equal(CoinbaseCommerceSamples.CheckoutId, session.GatewayOrderId);
     }
 
     /// <summary>
@@ -301,7 +295,7 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         ReplyToCreate(harness, CoinbaseCommerceSamples.Error("invalid_request"), HttpStatusCode.BadRequest);
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction, default));
+            () => harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default));
 
         Assert.Equal(CoinbaseCommerceFailureKind.Refused, ex.Kind);
         Assert.Equal("Coinbase Commerce create checkout failed: HTTP 400 invalid_request.", ex.Message);
@@ -330,7 +324,7 @@ public sealed class CoinbaseCommerceCreatePaymentTests
         ReplyToCreate(harness, CoinbaseCommerceSamples.Error("internal_server_error"), status);
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
-            () => harness.Gateway.CreatePaymentAsync(Instruction, default));
+            () => harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default));
 
         Assert.Equal(Enum.Parse<CoinbaseCommerceFailureKind>(kind), ex.Kind);
     }

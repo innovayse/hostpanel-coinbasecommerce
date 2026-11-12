@@ -30,8 +30,8 @@ public sealed class CoinbaseCommerceErrorCodesTests
     }
 
     /// <summary>
-    /// Anything that is not exactly a documented error type is dropped: another case, white space, a new type
-    /// Coinbase adds later, or text that could repeat what was sent.
+    /// Anything that is not exactly a documented error type is dropped: another case, white space, a new type Coinbase
+    /// adds later, or text that could repeat what was sent.
     /// </summary>
     /// <param name="errorType">The error type.</param>
     [Theory]

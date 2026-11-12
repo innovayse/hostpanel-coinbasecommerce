@@ -126,8 +126,8 @@ internal sealed class CoinbaseCommerceRefunds
             throw Refuse(CoinbaseCommerceRefusalKind.AnswerForAnotherResource, NotTheCheckout);
         }
 
-        var status = CoinbaseCommerceStatusWords.Parse(checkout.Status, CoinbaseCommerceCheckoutStatus.Unknown);
-        if (!CoinbaseCommerceCheckoutStates.IsPaid(status))
+        var status = CoinbaseCommerceStatusWords.ParseCheckout(checkout.Status);
+        if (!CoinbaseCommerceCheckoutStates.IsRefundable(status))
         {
             throw Refuse(CoinbaseCommerceRefusalKind.NotPaid, NotPaid);
         }
@@ -172,15 +172,13 @@ internal sealed class CoinbaseCommerceRefunds
     {
         return string.Equals(refund.Reason, reason, StringComparison.Ordinal)
             && CoinbaseCommerceIdentifiers.IsWellFormed(refund.Id)
-            && CoinbaseCommerceStatusWords.Parse(refund.Status, CoinbaseCommerceRefundStatus.Unknown)
-                != CoinbaseCommerceRefundStatus.Failed;
+            && CoinbaseCommerceStatusWords.ParseRefund(refund.Status) != CoinbaseCommerceRefundStatus.Failed;
     }
 
     /// <summary>
-    /// Adds up what the refunds of a checkout took back, in the configured currency. A failed refund took nothing; any
-    /// other refund counts, including one whose status is not understood, so the total is never too low. The checkout
-    /// itself must have been made in the configured currency, or its refunds are not in the same unit as the amount
-    /// of the new refund.
+    /// Adds up what the refunds of a checkout took back, in the configured currency, see
+    /// <see cref="CoinbaseCommerceRefundTotals.TrySum"/>. The checkout itself must have been made in the configured
+    /// currency, or its refunds are not in the same unit as the amount of the new refund.
     /// </summary>
     /// <param name="checkout">The checkout with its refunds.</param>
     /// <returns>The total in minor units; zero or more.</returns>
@@ -189,28 +187,10 @@ internal sealed class CoinbaseCommerceRefunds
     /// </exception>
     private long RefundedTotal(CoinbaseCommerceCheckout checkout)
     {
-        if (!string.Equals(checkout.FiatCurrency, _currency.Alpha, StringComparison.Ordinal))
+        if (!string.Equals(checkout.FiatCurrency, _currency.Alpha, StringComparison.Ordinal)
+            || !CoinbaseCommerceRefundTotals.TrySum(checkout.Refunds, _currency, out var total))
         {
             throw Refuse(CoinbaseCommerceRefusalKind.AmountsUnreadable, AmountsUnreadable);
-        }
-
-        var total = 0L;
-        foreach (var refund in checkout.Refunds)
-        {
-            var status = CoinbaseCommerceStatusWords.Parse(refund.Status, CoinbaseCommerceRefundStatus.Unknown);
-            if (status == CoinbaseCommerceRefundStatus.Failed)
-            {
-                continue;
-            }
-
-            if (!string.Equals(refund.FiatCurrency, _currency.Alpha, StringComparison.Ordinal)
-                || !CoinbaseCommerceAmounts.TryParseMinor(refund.FiatAmount, _currency, out var amountMinor)
-                || amountMinor > long.MaxValue - total)
-            {
-                throw Refuse(CoinbaseCommerceRefusalKind.AmountsUnreadable, AmountsUnreadable);
-            }
-
-            total += amountMinor;
         }
 
         return total;
@@ -235,7 +215,7 @@ internal sealed class CoinbaseCommerceRefunds
             throw Refuse(CoinbaseCommerceRefusalKind.MissingRefundId, NoRefundId);
         }
 
-        var status = CoinbaseCommerceStatusWords.Parse(refund.Status, CoinbaseCommerceRefundStatus.Unknown);
+        var status = CoinbaseCommerceStatusWords.ParseRefund(refund.Status);
         if (status is not (CoinbaseCommerceRefundStatus.Pending or CoinbaseCommerceRefundStatus.Completed))
         {
             _logger.LogWarning(

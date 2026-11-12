@@ -1,8 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 
 /// <summary>
-/// The shape of the credentials of a Coinbase Developer Platform API key: a key name and the private key that signs
-/// the token of each call.
+/// The shape of the credentials of a Coinbase Developer Platform API key: a key name and the private key that signs the
+/// token of each call.
 /// </summary>
 internal static class CoinbaseCommerceApiKeys
 {

@@ -30,8 +30,8 @@ internal static class CoinbaseCommerceErrorCodes
     /// </summary>
     /// <param name="errorType">The error type as the answer wrote it; may be <see langword="null"/>.</param>
     /// <returns>
-    /// The error type when it equals a documented one exactly, otherwise <see langword="null"/>: an unknown or
-    /// reshaped value could repeat what was sent.
+    /// The error type when it equals a documented one exactly, otherwise <see langword="null"/>: an unknown or reshaped
+    /// value could repeat what was sent.
     /// </returns>
     public static string? Bound(string? errorType)
     {

@@ -187,8 +187,8 @@ public sealed class CoinbaseCommerceConfigurationTests
     }
 
     /// <summary>
-    /// A private key that is not the PEM of a P-256 key is refused before any call, and the message does not repeat
-    /// it: not text, not a key on another curve, not an Ed25519 key in its base64 form.
+    /// A private key that is not the PEM of a P-256 key is refused before any call, and the message does not repeat it:
+    /// not text, not a key on another curve, not an Ed25519 key in its base64 form.
     /// </summary>
     /// <param name="kind">Which kind of wrong key to save.</param>
     [Theory]

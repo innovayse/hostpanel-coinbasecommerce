@@ -1,9 +1,12 @@
 using System.Text;
+using Hostpanel.Sdk.Plugins.Payment;
+using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Support;
 
 /// <summary>
-/// Synthetic Checkouts API answers and the paths they are served on. No real id, key or payer data appears here.
+/// Synthetic Checkouts API answers, the paths they are served on, and the payment and currency the tests start from. No
+/// real id, key or payer data appears here.
 /// </summary>
 internal static class CoinbaseCommerceSamples
 {
@@ -31,6 +34,21 @@ internal static class CoinbaseCommerceSamples
     /// A marker that sits in an error body where a secret or payer data could be, to prove it is dropped.
     /// </summary>
     public const string LeakMarker = "leaky_detail_marker";
+
+    /// <summary>
+    /// The currency the payments and the requests of the tests are made in.
+    /// </summary>
+    public static readonly CoinbaseCommerceCurrency Euro = new("EUR", "978", 2);
+
+    /// <summary>
+    /// The payment every test starts unless it needs another: 25.00 euros, in the currency of the harness.
+    /// </summary>
+    public static readonly PaymentInstruction Instruction = new(
+        "INV-1001-1",
+        2500,
+        "https://billing.example.test/return",
+        "Invoice 1001",
+        "en");
 
     /// <summary>
     /// The path the checkouts are created at.

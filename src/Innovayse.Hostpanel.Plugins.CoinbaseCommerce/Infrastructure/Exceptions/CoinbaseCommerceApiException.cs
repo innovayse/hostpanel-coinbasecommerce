@@ -7,8 +7,8 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Exceptions
 /// A call to the Checkouts API failed: Coinbase refused it, answered with something unreadable, oversized or from
 /// another address, or did not answer. The message names the operation, the kind of failure, the HTTP status and a
 /// documented error type, and nothing else: no response detail, no credential and no payer data. It carries no inner
-/// exception either, because the text of a network exception can name an address or part of the request, and a host
-/// or a logger writes the inner exception when it prints the whole exception.
+/// exception either, because the text of a network exception can name an address or part of the request, and a host or
+/// a logger writes the inner exception when it prints the whole exception.
 /// </summary>
 public sealed class CoinbaseCommerceApiException : Exception
 {
@@ -30,24 +30,12 @@ public sealed class CoinbaseCommerceApiException : Exception
         : base(BuildMessage(operation, kind, status, errorType))
     {
         Kind = kind;
-        Status = status;
-        ErrorType = errorType;
     }
 
     /// <summary>
     /// Gets how the call failed.
     /// </summary>
     internal CoinbaseCommerceFailureKind Kind { get; }
-
-    /// <summary>
-    /// Gets the HTTP status, or <see langword="null"/> when there was none.
-    /// </summary>
-    internal HttpStatusCode? Status { get; }
-
-    /// <summary>
-    /// Gets the documented error type Coinbase named, or <see langword="null"/>.
-    /// </summary>
-    internal string? ErrorType { get; }
 
     /// <summary>
     /// Builds the message from the parts that are safe to show.

@@ -17,17 +17,6 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Application;
 public sealed class CoinbaseCommerceGetStatusTests
 {
     /// <summary>
-    /// Sets up the reply of a checkout read on the sandbox path.
-    /// </summary>
-    /// <param name="harness">The harness.</param>
-    /// <param name="body">The JSON body to answer.</param>
-    /// <param name="status">The status to answer.</param>
-    private static void ReplyToRead(GatewayHarness harness, string body, HttpStatusCode status = HttpStatusCode.OK)
-    {
-        harness.Handler.Reply(HttpMethod.Get, CoinbaseCommerceSamples.CheckoutPath(), status, body);
-    }
-
-    /// <summary>
     /// A completed checkout is paid, with the checkout id as the transaction, the original amount to the minor unit,
     /// the numeric code of the currency and the name of the status as the raw status.
     /// </summary>
@@ -35,7 +24,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_Completed_IsPaidWithTheOriginalAmount()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout("COMPLETED", "25.50"));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", "25.50"));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -48,24 +37,87 @@ public sealed class CoinbaseCommerceGetStatusTests
     }
 
     /// <summary>
-    /// A checkout refunded since is still a payment that was paid, so a later look never turns a settled invoice back
-    /// into an unpaid one.
+    /// A checkout refunded in full is declined with a warning that names the checkout, so the credit the host may still
+    /// hold for it gets a look; it is never paid again.
     /// </summary>
-    /// <param name="word">The status word.</param>
-    /// <param name="raw">The raw status handed to the host.</param>
-    [Theory]
-    [InlineData("PARTIALLY_REFUNDED", "PartiallyRefunded")]
-    [InlineData("REFUNDED", "Refunded")]
-    public async Task GetStatus_ARefundedCheckout_IsStillPaid(string word, string raw)
+    [Fact]
+    public async Task GetStatus_ARefundedCheckout_IsDeclinedWithAWarning()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout(word));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("REFUNDED"));
+
+        var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
+
+        Assert.Equal(GatewayPaymentState.Declined, status.State);
+        Assert.Null(status.TransactionId);
+        Assert.Null(status.AmountMinor);
+        Assert.Equal("Refunded", status.RawStatus);
+        var warning = Assert.Single(harness.Logger.Warnings);
+        Assert.Equal(
+            "Coinbase Commerce checkout {CheckoutId} is refunded in full, so it is reported as declined; "
+            + "check whether the host still holds a credit for it",
+            warning.Template);
+        Assert.Contains(CoinbaseCommerceSamples.CheckoutId, warning.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A partially refunded checkout is paid for what is left: the original amount less the refunds that have not
+    /// failed, so the host refuses it as a short payment. A failed refund took nothing and is not subtracted.
+    /// </summary>
+    [Fact]
+    public async Task GetStatus_APartiallyRefundedCheckout_IsPaidForTheNetAmount()
+    {
+        var harness = new GatewayHarness();
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(
+            "PARTIALLY_REFUNDED",
+            "25.00",
+            "EUR",
+            CoinbaseCommerceSamples.CheckoutId,
+            CoinbaseCommerceSamples.PaymentUrl,
+            CoinbaseCommerceSamples.Refund("68f7a946db0529ea9b6d3b01", "COMPLETED", fiatAmount: "5.00"),
+            CoinbaseCommerceSamples.Refund("68f7a946db0529ea9b6d3b02", "PENDING", fiatAmount: "2.50"),
+            CoinbaseCommerceSamples.Refund("68f7a946db0529ea9b6d3b03", "FAILED", fiatAmount: "10.00")));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
         Assert.Equal(GatewayPaymentState.Paid, status.State);
-        Assert.Equal(raw, status.RawStatus);
-        Assert.Equal(2500L, status.AmountMinor);
+        Assert.Equal(CoinbaseCommerceSamples.CheckoutId, status.TransactionId);
+        Assert.Equal("PartiallyRefunded", status.RawStatus);
+        Assert.Equal(1750L, status.AmountMinor);
+        Assert.Equal("978", status.Currency);
+        Assert.Empty(harness.Logger.Warnings);
+    }
+
+    /// <summary>
+    /// A partially refunded checkout whose refunds cannot be read in the currency, or take back all of the payment, is
+    /// pending with a warning and credits nothing.
+    /// </summary>
+    /// <param name="fiatAmount">The amount of the refund the answer carries.</param>
+    /// <param name="fiatCurrency">The currency of the refund the answer carries.</param>
+    [Theory]
+    [InlineData("5.001", "EUR")]
+    [InlineData("5.00", "USD")]
+    [InlineData("25.00", "EUR")]
+    [InlineData("30.00", "EUR")]
+    public async Task GetStatus_APartiallyRefundedCheckoutWithRefundsThatDoNotCheckOut_IsPendingWithAWarning(
+        string fiatAmount,
+        string fiatCurrency)
+    {
+        var harness = new GatewayHarness();
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(
+            "PARTIALLY_REFUNDED",
+            "25.00",
+            "EUR",
+            CoinbaseCommerceSamples.CheckoutId,
+            CoinbaseCommerceSamples.PaymentUrl,
+            CoinbaseCommerceSamples.Refund(status: "COMPLETED", fiatAmount: fiatAmount, fiatCurrency: fiatCurrency)));
+
+        var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
+
+        Assert.Equal(GatewayPaymentState.Pending, status.State);
+        Assert.Null(status.AmountMinor);
+        Assert.Equal("PartiallyRefunded", status.RawStatus);
+        Assert.Single(harness.Logger.Warnings);
     }
 
     /// <summary>
@@ -75,7 +127,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_InYen_IsPaidWithAWholeAmount()
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { ["currency"] = "JPY" });
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout("COMPLETED", "3000", "JPY"));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", "3000", "JPY"));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -95,7 +147,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_AnUnfinishedCheckout_IsPending(string word, string raw)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout(word));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(word));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -117,7 +169,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_AnEndedCheckout_IsDeclined(string word, string raw)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout(word));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(word));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -127,8 +179,8 @@ public sealed class CoinbaseCommerceGetStatusTests
     }
 
     /// <summary>
-    /// A status this plugin does not know, or knows only in another case, is pending with a warning, and the raw
-    /// status handed to the host is the name of what was read, never the text of the answer.
+    /// A status this plugin does not know, or knows only in another case, is pending with a warning, and the raw status
+    /// handed to the host is the name of what was read, never the text of the answer.
     /// </summary>
     /// <param name="word">The status word.</param>
     [Theory]
@@ -140,7 +192,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_AnUnknownStatus_IsPendingWithAWarning(string word)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout(word));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(word));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -185,7 +237,7 @@ public sealed class CoinbaseCommerceGetStatusTests
         string? fiatCurrency)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout("COMPLETED", fiatAmount, fiatCurrency));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", fiatAmount, fiatCurrency));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -195,12 +247,12 @@ public sealed class CoinbaseCommerceGetStatusTests
         Assert.Equal("Completed", status.RawStatus);
         var warning = Assert.Single(harness.Logger.Warnings);
         Assert.Equal(
-            "Coinbase Commerce checkout {CheckoutId} reads {Status} but its original amount or currency does "
+            "Coinbase Commerce checkout {CheckoutId} reads {Status} but its currency or amounts do "
             + "not check out, so it is reported as pending",
             warning.Template);
         Assert.Equal(
-            $"Coinbase Commerce checkout {CoinbaseCommerceSamples.CheckoutId} reads Completed but its original "
-            + "amount or currency does not check out, so it is reported as pending",
+            $"Coinbase Commerce checkout {CoinbaseCommerceSamples.CheckoutId} reads Completed but its currency or "
+            + "amounts do not check out, so it is reported as pending",
             warning.Message);
     }
 
@@ -212,7 +264,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_CompletedInAnotherCurrencyThanTheSetting_IsNotPaid()
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { ["currency"] = "USD" });
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout("COMPLETED", "25.00", "EUR"));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", "25.00", "EUR"));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -227,8 +279,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_AnAnswerForAnotherCheckout_IsPendingWithAWarning()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(
-            harness,
+        harness.ReplyToRead(
             CoinbaseCommerceSamples.Checkout("COMPLETED", id: CoinbaseCommerceSamples.OtherCheckoutId));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
@@ -250,7 +301,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_AnAnswerWithoutAnId_IsPending()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout("COMPLETED", id: null));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", id: null));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
@@ -264,7 +315,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_AnUnknownCheckout_IsDeclinedAfterLookingInBothEnvironments()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
+        harness.ReplyToRead(CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
         harness.Handler.Reply(
             HttpMethod.Get,
             CoinbaseCommerceSamples.CheckoutPath(sandbox: false),
@@ -320,7 +371,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_AnUnknownCheckoutAndAFailedLookInTheOtherEnvironment_IsRaised()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
+        harness.ReplyToRead(CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
         harness.Handler.Reply(
             HttpMethod.Get,
             CoinbaseCommerceSamples.CheckoutPath(sandbox: false),
@@ -347,7 +398,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_ARefusalALimitOrAnOutage_IsRaised(HttpStatusCode status, string kind)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Error("unauthorized"), status);
+        harness.ReplyToRead(CoinbaseCommerceSamples.Error("unauthorized"), status);
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
             () => harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default));
@@ -399,7 +450,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     public async Task GetStatus_TheWarningsHoldNoSecret()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout("COMPLETED", null, null));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", null, null));
 
         await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 

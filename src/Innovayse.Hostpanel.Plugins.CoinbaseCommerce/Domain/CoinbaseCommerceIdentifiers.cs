@@ -3,8 +3,8 @@ using System.Diagnostics.CodeAnalysis;
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 
 /// <summary>
-/// The shape of the ids Coinbase writes for a checkout and for a refund: 24 lower case hexadecimal characters. An id
-/// of any other shape is never put in a path.
+/// The shape of the ids Coinbase writes for a checkout and for a refund: 24 lower case hexadecimal characters. An id of
+/// any other shape is never put in a path.
 /// </summary>
 internal static class CoinbaseCommerceIdentifiers
 {

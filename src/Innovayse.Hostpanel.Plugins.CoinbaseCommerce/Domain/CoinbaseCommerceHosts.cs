@@ -13,14 +13,9 @@ internal static class CoinbaseCommerceHosts
     public const string ApiHost = "business.coinbase.com";
 
     /// <summary>
-    /// The registrable domain every hosted payment page lives under.
+    /// The one host the hosted payment pages live on, as the documentation example shows it.
     /// </summary>
-    private const string Domain = "coinbase.com";
-
-    /// <summary>
-    /// The suffix every subdomain of the registrable domain ends with.
-    /// </summary>
-    private const string SubdomainSuffix = "." + Domain;
+    public const string PaymentPageHost = "payments.coinbase.com";
 
     /// <summary>
     /// Gets the https address of the Checkouts API host.
@@ -28,18 +23,18 @@ internal static class CoinbaseCommerceHosts
     public static Uri ApiBaseAddress => new($"{Uri.UriSchemeHttps}://{ApiHost}");
 
     /// <summary>
-    /// Tells whether an address is a plain <c>https</c> address on <c>coinbase.com</c> or one of its subdomains: no
-    /// user info and no port other than the default, so what the payer sees is what the browser opens.
+    /// Tells whether an address is a plain <c>https</c> address on the payment page host: no user info and no port
+    /// other than the default, so what the payer sees is what the browser opens. The path is not pinned, because the
+    /// documentation does not say what the pages of the sandbox look like.
     /// </summary>
     /// <param name="url">The address to check; may be <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> when it is a Coinbase https address.</returns>
-    public static bool IsCoinbaseHttpsUrl([NotNullWhen(true)] string? url)
+    /// <returns><see langword="true"/> when it is an https address on the payment page host.</returns>
+    public static bool IsPaymentPageUrl([NotNullWhen(true)] string? url)
     {
         return Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && uri.Scheme == Uri.UriSchemeHttps
             && uri.IsDefaultPort
             && uri.UserInfo.Length == 0
-            && (uri.Host.Equals(Domain, StringComparison.OrdinalIgnoreCase)
-                || uri.Host.EndsWith(SubdomainSuffix, StringComparison.OrdinalIgnoreCase));
+            && uri.Host.Equals(PaymentPageHost, StringComparison.OrdinalIgnoreCase);
     }
 }

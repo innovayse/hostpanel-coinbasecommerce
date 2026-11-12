@@ -56,17 +56,6 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
-    /// Sets up the read of the checkout on the sandbox path.
-    /// </summary>
-    /// <param name="harness">The harness.</param>
-    /// <param name="body">The JSON body to answer.</param>
-    /// <param name="status">The status to answer.</param>
-    private static void ReplyToRead(GatewayHarness harness, string body, HttpStatusCode status = HttpStatusCode.OK)
-    {
-        harness.Handler.Reply(HttpMethod.Get, CoinbaseCommerceSamples.CheckoutPath(), status, body);
-    }
-
-    /// <summary>
     /// Sets up the reply of the refund call on the sandbox path.
     /// </summary>
     /// <param name="harness">The harness.</param>
@@ -85,7 +74,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ReadsTheCheckoutThenSendsTheRefund()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, Paid());
+        harness.ReplyToRead(Paid());
         ReplyToRefund(harness, CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund()));
 
         var id = await harness.Gateway.RefundAsync(Refund(), default);
@@ -109,7 +98,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ACompletedRefund_IsAccepted()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, Paid());
+        harness.ReplyToRead(Paid());
         ReplyToRefund(
             harness,
             CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund(status: "COMPLETED")));
@@ -132,7 +121,7 @@ public sealed class CoinbaseCommerceRefundTests
             "COMPLETED",
             ReasonOf("refund-0"),
             "5.00");
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout(
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(
             "PARTIALLY_REFUNDED",
             "25.00",
             "EUR",
@@ -160,7 +149,7 @@ public sealed class CoinbaseCommerceRefundTests
             "COMPLETED",
             ReasonOf("refund-1"),
             "5.00");
-        ReplyToRead(harness, Paid(earlier));
+        harness.ReplyToRead(Paid(earlier));
 
         var id = await harness.Gateway.RefundAsync(Refund("refund-1", 500, 0), default);
 
@@ -169,8 +158,8 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
-    /// A retry of a refund that emptied the checkout still finds it: the checkout reads refunded, which is a paid
-    /// state.
+    /// A retry of a refund that emptied the checkout still finds it: the checkout reads refunded, which stays a
+    /// refundable state although it is no longer a paid one.
     /// </summary>
     [Fact]
     public async Task Refund_ARetryAfterTheLastRefund_AnswersTheEarlierRefund()
@@ -181,7 +170,7 @@ public sealed class CoinbaseCommerceRefundTests
             "COMPLETED",
             ReasonOf("refund-1"),
             "25.00");
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout(
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(
             "REFUNDED",
             "25.00",
             "EUR",
@@ -203,7 +192,7 @@ public sealed class CoinbaseCommerceRefundTests
     {
         var harness = new GatewayHarness();
         var failed = CoinbaseCommerceSamples.Refund("68f7a946db0529ea9b6d3b77", "FAILED", ReasonOf("refund-1"), "5.00");
-        ReplyToRead(harness, Paid(failed));
+        harness.ReplyToRead(Paid(failed));
         ReplyToRefund(harness, CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund()));
 
         var id = await harness.Gateway.RefundAsync(Refund(), default);
@@ -220,8 +209,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_WhenTheTotalAlreadyCoversItAndNoRefundCarriesTheMark_NothingIsSent()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(
-            harness,
+        harness.ReplyToRead(
             Paid(CoinbaseCommerceSamples.Refund("68f7a946db0529ea9b6d3b77", "COMPLETED", "other", "5.00")));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
@@ -238,8 +226,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_AFailedRefundOfAnotherIdDoesNotCountTowardsTheTotal()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(
-            harness,
+        harness.ReplyToRead(
             Paid(CoinbaseCommerceSamples.Refund("68f7a946db0529ea9b6d3b77", "FAILED", "other", "5.00")));
         ReplyToRefund(harness, CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund()));
 
@@ -262,7 +249,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ACheckoutThatWasNotPaid_IsRefused(string word)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout(word));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout(word));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
             () => harness.Gateway.RefundAsync(Refund(), default));
@@ -283,7 +270,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ACheckoutOfAnotherCurrency_IsRefused(string? fiatCurrency)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Checkout("COMPLETED", "25.00", fiatCurrency));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", "25.00", fiatCurrency));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
             () => harness.Gateway.RefundAsync(Refund(), default));
@@ -313,7 +300,7 @@ public sealed class CoinbaseCommerceRefundTests
             "other",
             fiatAmount,
             fiatCurrency);
-        ReplyToRead(harness, Paid(earlier));
+        harness.ReplyToRead(Paid(earlier));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
             () => harness.Gateway.RefundAsync(Refund(), default));
@@ -329,7 +316,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_AnUnknownCheckout_IsRefused()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
+        harness.ReplyToRead(CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
         harness.Handler.Reply(
             HttpMethod.Get,
             CoinbaseCommerceSamples.CheckoutPath(sandbox: false),
@@ -351,7 +338,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ACheckoutOfTheOtherEnvironment_IsRefusedAsAModeMismatch()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
+        harness.ReplyToRead(CoinbaseCommerceSamples.Error("not_found"), HttpStatusCode.NotFound);
         harness.Handler.Reply(
             HttpMethod.Get,
             CoinbaseCommerceSamples.CheckoutPath(sandbox: false),
@@ -372,8 +359,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_AnAnswerForAnotherCheckout_IsRefused()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(
-            harness,
+        harness.ReplyToRead(
             CoinbaseCommerceSamples.Checkout("COMPLETED", id: CoinbaseCommerceSamples.OtherCheckoutId));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
@@ -395,7 +381,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ARefundThatIsNotAccepted_IsRefusedWithAWarning(string word, string state)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, Paid());
+        harness.ReplyToRead(Paid());
         ReplyToRefund(harness, CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund(status: word)));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
@@ -420,7 +406,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ARefundWithoutAUsableId_IsRefusedWithAWarning(string? id)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, Paid());
+        harness.ReplyToRead(Paid());
         ReplyToRefund(harness, CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund(id)));
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
@@ -439,7 +425,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ARefusalByCoinbase_IsRaisedWithoutTheBody()
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, Paid());
+        harness.ReplyToRead(Paid());
         ReplyToRefund(harness, CoinbaseCommerceSamples.Error("invalid_request"), HttpStatusCode.BadRequest);
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
@@ -460,7 +446,7 @@ public sealed class CoinbaseCommerceRefundTests
     public async Task Refund_ALimitOrAnOutage_IsRaised(HttpStatusCode status, string kind)
     {
         var harness = new GatewayHarness();
-        ReplyToRead(harness, Paid());
+        harness.ReplyToRead(Paid());
         ReplyToRefund(harness, CoinbaseCommerceSamples.Error("service_unavailable"), status);
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
@@ -470,14 +456,15 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
-    /// The overload without the host's refund id cannot be repeated safely, so it is refused through the task.
+    /// The overload without the host's refund id cannot be repeated safely, so it is refused at once, before any task
+    /// exists.
     /// </summary>
     [Fact]
-    public async Task Refund_WithoutTheHostsRefundId_IsNotSupported()
+    public void Refund_WithoutTheHostsRefundId_IsNotSupported()
     {
         var harness = new GatewayHarness();
 
-        await Assert.ThrowsAsync<NotSupportedException>(
+        Assert.Throws<NotSupportedException>(
             () => harness.Gateway.RefundAsync(CoinbaseCommerceSamples.CheckoutId, 500, default));
 
         Assert.Empty(harness.Handler.Requests);

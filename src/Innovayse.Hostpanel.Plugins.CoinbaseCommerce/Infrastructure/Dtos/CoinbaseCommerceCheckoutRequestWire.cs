@@ -5,8 +5,8 @@ using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Dtos;
 
 /// <summary>
-/// The body that creates one checkout. The payer is returned to the host's address whatever the outcome (the host
-/// reads the outcome from the status, not from the address). The amount is sent in the fiat currency of the invoice and
+/// The body that creates one checkout. The payer is returned to the host's address whatever the outcome (the host reads
+/// the outcome from the status, not from the address). The amount is sent in the fiat currency of the invoice and
 /// Coinbase converts it to USDC when the checkout is created.
 /// </summary>
 /// <param name="Amount">The amount as decimal text with at most two decimals.</param>
@@ -34,6 +34,7 @@ internal sealed record CoinbaseCommerceCheckoutRequestWire(
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
     /// <returns>The request body.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The amount of the instruction is negative.</exception>
     public static CoinbaseCommerceCheckoutRequestWire For(
         PaymentInstruction instruction,
         CoinbaseCommerceCurrency currency)

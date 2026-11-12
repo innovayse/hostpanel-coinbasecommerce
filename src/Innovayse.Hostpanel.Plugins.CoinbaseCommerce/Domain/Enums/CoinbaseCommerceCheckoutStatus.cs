@@ -2,7 +2,7 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain.Enums;
 
 /// <summary>
 /// The status of a checkout as the Checkouts API reports it. Read with
-/// <see cref="CoinbaseCommerceStatusWords.Parse{TEnum}"/>; any other word reads as <see cref="Unknown"/> and is
+/// <see cref="CoinbaseCommerceStatusWords.ParseCheckout"/>; any other word reads as <see cref="Unknown"/> and is
 /// treated as not finished. The member names are what the host is given as the raw status. Values start at 1 and a
 /// number is never reused.
 /// </summary>

@@ -21,29 +21,31 @@ public sealed class CoinbaseCommerceHostsTests
     }
 
     /// <summary>
-    /// An https address on coinbase.com or one of its subdomains, on the default port and with no user info, may be
-    /// handed to the payer.
+    /// An https address on the payment page host, on the default port and with no user info, may be handed to the
+    /// payer; the host is matched without regard to case.
     /// </summary>
     /// <param name="url">The address.</param>
     [Theory]
     [InlineData("https://payments.coinbase.com/payment-links/pl_01h8441j23abcd1234567890ef")]
-    [InlineData("https://coinbase.com/pay")]
-    [InlineData("https://COMMERCE.COINBASE.COM/charges/ABC")]
-    [InlineData("https://a.b.coinbase.com:443/x")]
-    public void IsCoinbaseHttpsUrl_ACoinbaseAddress_IsAccepted(string url)
+    [InlineData("https://PAYMENTS.COINBASE.COM/payment-links/ABC")]
+    [InlineData("https://payments.coinbase.com:443/x")]
+    public void IsPaymentPageUrl_AnAddressOnThePaymentPageHost_IsAccepted(string url)
     {
-        Assert.True(CoinbaseCommerceHosts.IsCoinbaseHttpsUrl(url));
+        Assert.True(CoinbaseCommerceHosts.IsPaymentPageUrl(url));
     }
 
     /// <summary>
-    /// Another host, a look-alike, plain http, user info that hides the real host, another port, a relative address
-    /// and nothing at all are never handed to the payer.
+    /// Another host, another Coinbase host, a look-alike, plain http, user info that hides the real host, another port,
+    /// a relative address and nothing at all are never handed to the payer.
     /// </summary>
     /// <param name="url">The address.</param>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("/payment-links/pl_1")]
+    [InlineData("https://coinbase.com/pay")]
+    [InlineData("https://commerce.coinbase.com/charges/ABC")]
+    [InlineData("https://sandbox.payments.coinbase.com/pay")]
     [InlineData("https://evil.example.test/payments.coinbase.com")]
     [InlineData("https://coinbase.com.evil.example.test/pay")]
     [InlineData("https://evilcoinbase.com/pay")]
@@ -52,8 +54,8 @@ public sealed class CoinbaseCommerceHostsTests
     [InlineData("https://payments.coinbase.com:8443/pay")]
     [InlineData("http://payments.coinbase.com/pay")]
     [InlineData("javascript:alert(1)")]
-    public void IsCoinbaseHttpsUrl_AnythingElse_IsRefused(string? url)
+    public void IsPaymentPageUrl_AnythingElse_IsRefused(string? url)
     {
-        Assert.False(CoinbaseCommerceHosts.IsCoinbaseHttpsUrl(url));
+        Assert.False(CoinbaseCommerceHosts.IsPaymentPageUrl(url));
     }
 }

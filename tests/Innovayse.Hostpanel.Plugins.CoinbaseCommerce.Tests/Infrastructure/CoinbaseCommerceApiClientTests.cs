@@ -1,6 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure;
@@ -18,21 +17,6 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Infrastructure;
 /// </summary>
 public sealed class CoinbaseCommerceApiClientTests
 {
-    /// <summary>
-    /// The currency the requests of these tests are made in.
-    /// </summary>
-    private static readonly CoinbaseCommerceCurrency Euro = new("EUR", "978", 2);
-
-    /// <summary>
-    /// The payment every create call of these tests starts.
-    /// </summary>
-    private static readonly PaymentInstruction Instruction = new(
-        "INV-1001-1",
-        2550,
-        "https://billing.example.test/return",
-        "Invoice 1001",
-        "en");
-
     /// <summary>
     /// Builds a client over a handler.
     /// </summary>
@@ -64,7 +48,13 @@ public sealed class CoinbaseCommerceApiClientTests
     /// <returns>The refund the API made.</returns>
     private static Task<CoinbaseCommerceRefund> RefundWith(CoinbaseCommerceApiClient client, string key)
     {
-        return client.RefundCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, 500, Euro, key, "why", default);
+        return client.RefundCheckoutAsync(
+            CoinbaseCommerceSamples.CheckoutId,
+            500,
+            CoinbaseCommerceSamples.Euro,
+            key,
+            "why",
+            default);
     }
 
     /// <summary>
@@ -110,6 +100,54 @@ public sealed class CoinbaseCommerceApiClientTests
         Assert.Equal(
             $"GET business.coinbase.com{CoinbaseCommerceSamples.CheckoutPath()}",
             claims.RootElement.GetProperty("uri").GetString());
+    }
+
+    /// <summary>
+    /// The token of a create names the POST, the host and the path of the mode, the sandbox segment included, so it is
+    /// good for that one request only.
+    /// </summary>
+    /// <param name="sandbox"><see langword="true"/> for the sandbox, <see langword="false"/> for live.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CreateCheckout_TheTokenNamesThePostOfTheMode(bool sandbox)
+    {
+        var mode = sandbox ? CoinbaseCommerceMode.Sandbox : CoinbaseCommerceMode.Live;
+        var handler = new FakeHttpMessageHandler();
+        var path = CoinbaseCommerceSamples.CheckoutsPath(sandbox);
+        handler.Reply(HttpMethod.Post, path, HttpStatusCode.Created, CoinbaseCommerceSamples.Checkout("ACTIVE"));
+
+        await ClientOver(handler, new(), mode: mode).CreateCheckoutAsync(
+            CoinbaseCommerceSamples.Instruction,
+            CoinbaseCommerceSamples.Euro,
+            "key",
+            default);
+
+        var token = CoinbaseCommerceTokens.FromHeader(Assert.Single(handler.Requests).Headers["Authorization"]);
+        using var claims = CoinbaseCommerceTokens.Claims(token);
+        Assert.Equal($"POST business.coinbase.com{path}", claims.RootElement.GetProperty("uri").GetString());
+    }
+
+    /// <summary>
+    /// The token of a refund names the POST, the host and the refund path of the mode, the sandbox segment included.
+    /// </summary>
+    /// <param name="sandbox"><see langword="true"/> for the sandbox, <see langword="false"/> for live.</param>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RefundCheckout_TheTokenNamesThePostOfTheMode(bool sandbox)
+    {
+        var mode = sandbox ? CoinbaseCommerceMode.Sandbox : CoinbaseCommerceMode.Live;
+        var handler = new FakeHttpMessageHandler();
+        var path = CoinbaseCommerceSamples.RefundPath(sandbox: sandbox);
+        var result = CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund());
+        handler.Reply(HttpMethod.Post, path, HttpStatusCode.OK, result);
+
+        await RefundWith(ClientOver(handler, new(), mode: mode), "key");
+
+        var token = CoinbaseCommerceTokens.FromHeader(Assert.Single(handler.Requests).Headers["Authorization"]);
+        using var claims = CoinbaseCommerceTokens.Claims(token);
+        Assert.Equal($"POST business.coinbase.com{path}", claims.RootElement.GetProperty("uri").GetString());
     }
 
     /// <summary>
@@ -271,15 +309,19 @@ public sealed class CoinbaseCommerceApiClientTests
             CoinbaseCommerceSamples.CheckoutsPath(),
             HttpStatusCode.Created,
             CoinbaseCommerceSamples.Checkout("ACTIVE"));
-        var key = CoinbaseCommerceRequestIds.ForCheckout(Instruction.OrderNumber);
+        var key = CoinbaseCommerceRequestIds.ForCheckout(CoinbaseCommerceSamples.Instruction.OrderNumber);
 
-        var checkout = await ClientOver(handler, new()).CreateCheckoutAsync(Instruction, Euro, key, default);
+        var checkout = await ClientOver(handler, new()).CreateCheckoutAsync(
+            CoinbaseCommerceSamples.Instruction,
+            CoinbaseCommerceSamples.Euro,
+            key,
+            default);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal(key, request.Headers["X-Idempotency-Key"]);
         using var body = JsonDocument.Parse(request.Body);
         var root = body.RootElement;
-        Assert.Equal("25.50", root.GetProperty("amount").GetString());
+        Assert.Equal("25.00", root.GetProperty("amount").GetString());
         Assert.Equal("EUR", root.GetProperty("currency").GetString());
         Assert.Equal("Invoice 1001", root.GetProperty("description").GetString());
         Assert.Equal("INV-1001-1", root.GetProperty("metadata").GetProperty("reference").GetString());
@@ -300,7 +342,7 @@ public sealed class CoinbaseCommerceApiClientTests
             CoinbaseCommerceSamples.CheckoutsPath(),
             HttpStatusCode.Created,
             CoinbaseCommerceSamples.Checkout("ACTIVE"));
-        var instruction = Instruction with { AmountMinor = 3000 };
+        var instruction = CoinbaseCommerceSamples.Instruction with { AmountMinor = 3000 };
 
         await ClientOver(handler, new()).CreateCheckoutAsync(instruction, new("JPY", "392", 0), "key", default);
 
@@ -323,8 +365,11 @@ public sealed class CoinbaseCommerceApiClientTests
             CoinbaseCommerceSamples.Checkout("ACTIVE"));
         var client = ClientOver(handler, new());
 
-        await client.CreateCheckoutAsync(Instruction with { Description = " " }, Euro, "key", default);
-        await client.CreateCheckoutAsync(Instruction with { Description = new string('d', 501) }, Euro, "key", default);
+        var blankDescription = CoinbaseCommerceSamples.Instruction with { Description = " " };
+        var longDescription = CoinbaseCommerceSamples.Instruction with { Description = new string('d', 501) };
+
+        await client.CreateCheckoutAsync(blankDescription, CoinbaseCommerceSamples.Euro, "key", default);
+        await client.CreateCheckoutAsync(longDescription, CoinbaseCommerceSamples.Euro, "key", default);
 
         using var blank = JsonDocument.Parse(handler.Requests[0].Body);
         using var longest = JsonDocument.Parse(handler.Requests[1].Body);
@@ -346,7 +391,7 @@ public sealed class CoinbaseCommerceApiClientTests
         var refund = await ClientOver(handler, new()).RefundCheckoutAsync(
             CoinbaseCommerceSamples.CheckoutId,
             500,
-            Euro,
+            CoinbaseCommerceSamples.Euro,
             "key-1",
             "the reason",
             default);
@@ -418,8 +463,6 @@ public sealed class CoinbaseCommerceApiClientTests
             () => RefundWith(client, "key"));
 
         Assert.Equal(CoinbaseCommerceFailureKind.Refused, ex.Kind);
-        Assert.Equal(HttpStatusCode.BadRequest, ex.Status);
-        Assert.Equal("invalid_request", ex.ErrorType);
         Assert.Equal("Coinbase Commerce refund checkout failed: HTTP 400 invalid_request.", ex.Message);
         var token = CoinbaseCommerceTokens.FromHeader(Assert.Single(handler.Requests).Headers["Authorization"]);
         Assert.DoesNotContain(CoinbaseCommerceSamples.LeakMarker, ex.ToString(), StringComparison.Ordinal);
@@ -479,7 +522,6 @@ public sealed class CoinbaseCommerceApiClientTests
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
             () => ClientOver(handler, new()).GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
 
-        Assert.Null(ex.ErrorType);
         Assert.Equal("Coinbase Commerce get checkout failed: HTTP 400.", ex.Message);
     }
 
@@ -521,8 +563,6 @@ public sealed class CoinbaseCommerceApiClientTests
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
             () => ClientOver(handler, new()).GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
 
-        Assert.Equal(HttpStatusCode.BadGateway, ex.Status);
-        Assert.Null(ex.ErrorType);
         Assert.Equal("Coinbase Commerce get checkout failed: HTTP 502.", ex.Message);
     }
 
@@ -552,10 +592,13 @@ public sealed class CoinbaseCommerceApiClientTests
             CoinbaseCommerceSamples.Error());
 
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
-            () => ClientOver(handler, new()).CreateCheckoutAsync(Instruction, Euro, "key", default));
+            () => ClientOver(handler, new()).CreateCheckoutAsync(
+                CoinbaseCommerceSamples.Instruction,
+                CoinbaseCommerceSamples.Euro,
+                "key",
+                default));
 
         Assert.Equal(Enum.Parse<CoinbaseCommerceFailureKind>(kind), ex.Kind);
-        Assert.Equal(status, ex.Status);
         Assert.Equal($"Coinbase Commerce create checkout failed: HTTP {(int)status} invalid_request.", ex.Message);
     }
 
@@ -598,7 +641,7 @@ public sealed class CoinbaseCommerceApiClientTests
             () => ClientOver(handler, new()).GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
 
         Assert.Equal(CoinbaseCommerceFailureKind.Unreadable, ex.Kind);
-        Assert.Null(ex.Status);
+        Assert.Equal("Coinbase Commerce get checkout failed: the answer was not readable.", ex.Message);
         Assert.Null(ex.InnerException);
     }
 
@@ -622,8 +665,8 @@ public sealed class CoinbaseCommerceApiClientTests
     }
 
     /// <summary>
-    /// A broken connection is a transport failure that does not repeat what the transport said, not in the message
-    /// and not in the whole exception text a host or a logger prints, because the cause is not kept.
+    /// A broken connection is a transport failure that does not repeat what the transport said, not in the message and
+    /// not in the whole exception text a host or a logger prints, because the cause is not kept.
     /// </summary>
     [Fact]
     public async Task Transport_ABrokenConnection_IsATransportFailure()
@@ -635,8 +678,8 @@ public sealed class CoinbaseCommerceApiClientTests
             () => client.GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
 
         Assert.Equal(CoinbaseCommerceFailureKind.Transport, ex.Kind);
-        Assert.Null(ex.Status);
         Assert.Null(ex.InnerException);
+        Assert.Equal("Coinbase Commerce get checkout failed: could not be reached.", ex.Message);
         Assert.DoesNotContain("connection_marker_secret", ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("connection_marker_secret", ex.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(logger.Warnings);
@@ -706,7 +749,6 @@ public sealed class CoinbaseCommerceApiClientTests
         var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(() => call);
 
         Assert.Equal(CoinbaseCommerceFailureKind.Timeout, ex.Kind);
-        Assert.Null(ex.Status);
         Assert.Null(ex.InnerException);
         Assert.Equal("Coinbase Commerce get checkout failed: timed out.", ex.Message);
         var warning = Assert.Single(logger.Warnings);
@@ -779,7 +821,6 @@ public sealed class CoinbaseCommerceApiClientTests
             () => ClientOver(handler, new()).GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
 
         Assert.Equal(CoinbaseCommerceFailureKind.TooLarge, ex.Kind);
-        Assert.Equal(status, ex.Status);
         Assert.Equal("Coinbase Commerce get checkout failed: the answer was too large.", ex.Message);
     }
 
@@ -829,7 +870,6 @@ public sealed class CoinbaseCommerceApiClientTests
             () => ClientOver(handler, logger).GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
 
         Assert.Equal(CoinbaseCommerceFailureKind.RedirectedAway, ex.Kind);
-        Assert.Equal(HttpStatusCode.OK, ex.Status);
         Assert.Equal("Coinbase Commerce get checkout failed: the answer came from another address.", ex.Message);
         Assert.Equal(
             "Coinbase Commerce get checkout was answered from a host that was not called",

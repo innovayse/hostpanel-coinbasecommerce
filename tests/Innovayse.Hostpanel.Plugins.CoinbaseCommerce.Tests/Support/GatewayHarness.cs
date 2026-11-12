@@ -1,3 +1,4 @@
+using System.Net;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
@@ -56,6 +57,16 @@ internal sealed class GatewayHarness
     /// Gets the gateway under test.
     /// </summary>
     public CoinbaseCommercePaymentGateway Gateway { get; }
+
+    /// <summary>
+    /// Sets up the reply of a checkout read on the sandbox path.
+    /// </summary>
+    /// <param name="body">The JSON body to answer.</param>
+    /// <param name="status">The status to answer.</param>
+    public void ReplyToRead(string body, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        Handler.Reply(HttpMethod.Get, CoinbaseCommerceSamples.CheckoutPath(), status, body);
+    }
 
     /// <summary>
     /// Builds the full configuration key of a setting, the way the SDK base class reads it.

@@ -123,8 +123,8 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
     /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
     /// <exception cref="CoinbaseCommerceApiException">Coinbase refused the call or could not be reached.</exception>
     /// <exception cref="CoinbaseCommerceRefusalException">
-    /// Coinbase named no checkout id, an address for the payer that is not its own, or an amount that differs from the
-    /// one that was asked for.
+    /// Coinbase named no checkout id, an address for the payer that is not its own, or an original amount or currency
+    /// that is missing or differs from the one that was asked for.
     /// </exception>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
@@ -164,7 +164,7 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
         }
 
         // The payer is sent to whatever address Coinbase names; only a Coinbase address may reach the host.
-        if (!CoinbaseCommerceHosts.IsCoinbaseHttpsUrl(checkout.Url))
+        if (!CoinbaseCommerceHosts.IsPaymentPageUrl(checkout.Url))
         {
             throw new CoinbaseCommerceRefusalException(
                 CoinbaseCommerceRefusalKind.ForeignRedirect,
@@ -207,26 +207,30 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Refused: a refund without a host refund id cannot be repeated safely, so the returned task is faulted with a
-    /// <see cref="NotSupportedException"/>. The host calls
+    /// Refused: a refund without a host refund id cannot be repeated safely, so it throws a
+    /// <see cref="NotSupportedException"/> at once. The host calls
     /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
     /// </remarks>
-    /// <exception cref="NotSupportedException">Always, through the returned task.</exception>
+    /// <exception cref="NotSupportedException">Always.</exception>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        return Task.FromException<string>(new NotSupportedException(
-            "A Coinbase Commerce refund needs the host's refund id, so a retry cannot refund twice."));
+        throw new NotSupportedException(
+            "A Coinbase Commerce refund needs the host's refund id, so a retry cannot refund twice.");
     }
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The host's <see cref="RefundInstruction.RefundId"/> becomes the idempotency key and, inside the reason, the
-    /// mark of the refund. A retry first looks the mark up among the refunds of the checkout and answers the id of the
+    /// The host's <see cref="RefundInstruction.RefundId"/> becomes the idempotency key and, inside the reason, the mark
+    /// of the refund. A retry first looks the mark up among the refunds of the checkout and answers the id of the
     /// refund found, so it never refunds twice even after Coinbase has forgotten the key. When the total refunded
     /// already covers this refund and no refund carries the mark, the retry cannot be told from a new refund and
     /// nothing is sent. Coinbase pays the refund back in USDC; the call returns when the refund is accepted, which may
     /// be before it is completed.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The amount is not above zero, or the amount already refunded is negative.
+    /// </exception>
     /// <exception cref="ArgumentException">
     /// The checkout id is not one Coinbase writes, or the refund id is blank.
     /// </exception>
@@ -259,25 +263,22 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
     }
 
     /// <summary>
-    /// Tells whether a created checkout carries what was asked for. A checkout that reports its original amount and
-    /// currency must report these exactly; one that reports neither passes, because the answer to a creation is checked
-    /// again by every status read before it is believed.
+    /// Tells whether a created checkout carries what was asked for. It must report its original currency and amount,
+    /// and report them exactly: a checkout that reports neither, or only one, cannot be told from a checkout of another
+    /// amount, and a status read would never pay it either.
     /// </summary>
     /// <param name="checkout">The checkout Coinbase created.</param>
     /// <param name="amountMinor">The amount that was asked for, in minor units.</param>
     /// <param name="currency">The currency that was asked for.</param>
-    /// <returns><see langword="true"/> when no reported amount or currency differs from the request.</returns>
+    /// <returns><see langword="true"/> when the reported currency and amount equal the request.</returns>
     private static bool MatchesRequest(
         CoinbaseCommerceCheckout checkout,
         long amountMinor,
         CoinbaseCommerceCurrency currency)
     {
-        var currencyMatches = checkout.FiatCurrency is null
-            || string.Equals(checkout.FiatCurrency, currency.Alpha, StringComparison.Ordinal);
-        var amountMatches = checkout.FiatAmount is null
-            || (CoinbaseCommerceAmounts.TryParseMinor(checkout.FiatAmount, currency, out var reported)
-                && reported == amountMinor);
-        return currencyMatches && amountMatches;
+        return string.Equals(checkout.FiatCurrency, currency.Alpha, StringComparison.Ordinal)
+            && CoinbaseCommerceAmounts.TryParseMinor(checkout.FiatAmount, currency, out var reported)
+            && reported == amountMinor;
     }
 
     /// <summary>

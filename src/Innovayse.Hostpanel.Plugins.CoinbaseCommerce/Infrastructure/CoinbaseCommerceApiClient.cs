@@ -15,10 +15,10 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure;
 
 /// <summary>
-/// Low-level HTTP client for the Checkouts API calls this plugin uses: create a checkout, read a checkout and refund
-/// a checkout. It turns every failure into a <see cref="CoinbaseCommerceApiException"/> and never logs or reports the
-/// API key, a signed token or a response body. An answer is read only up to <see cref="MaxResponseBytes"/>, and only
-/// when it comes over https from the host that was called.
+/// Low-level HTTP client for the Checkouts API calls this plugin uses: create a checkout, read a checkout and refund a
+/// checkout. It turns every failure into a <see cref="CoinbaseCommerceApiException"/> and never logs or reports the API
+/// key, a signed token or a response body. An answer is read only up to <see cref="MaxResponseBytes"/>, and only when
+/// it comes over https from the host that was called.
 /// </summary>
 internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
 {
@@ -280,7 +280,7 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
             buffer.Write(chunk, 0, read);
         }
 
-        return Encoding.UTF8.GetString(buffer.ToArray());
+        return Encoding.UTF8.GetString(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
     }
 
     /// <summary>
