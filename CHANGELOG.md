@@ -6,11 +6,16 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1]
+
 ### Changed
 
 - The refunded total fails closed when the original amount of the checkout cannot be read: a refund of a checkout in the
   configured currency whose `fiatAmount` is missing or does not read exactly is refused as amounts unreadable before
   anything is sent, and a test covers each unreadable spelling.
+- Built on `Hostpanel.Sdk` 3.7.0.
+- The HTTP steps go through the SDK `PluginHttp`: the bounded read of an answer, the check of where it came from, the 30 second deadline on the injected clock and the wrapping of a refused or dropped connection. The plugin's own copies of these steps are removed. The plugin keeps its own error type, to which every fault is mapped in one place. The warning for a call that could not be reached now names the fault, `Transport`, instead of the exception type.
+- The tests use the SDK `PluginHttpContract` to check that the client does not follow a redirect.
 
 ## [1.0.0]
 

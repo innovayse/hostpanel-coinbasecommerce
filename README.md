@@ -10,7 +10,7 @@
 A payment gateway plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse. Clients pay an invoice in crypto on Coinbase's own hosted payment page, priced in the invoice currency; the plugin reports the state of the payment to the host and refunds a paid payment on request. It is an external plugin: a separate .NET class library that references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `coinbasecommerce`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: the Checkouts API of Coinbase Business, on `https://business.coinbase.com/api/v1/checkouts` (live) and `https://business.coinbase.com/sandbox/api/v1/checkouts` (sandbox).
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).

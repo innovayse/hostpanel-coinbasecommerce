@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "coinbasecommerce",
   "name": "Coinbase Commerce",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Crypto payments through Coinbase hosted checkout, priced in your currency, with status reads and refunds that are safe to retry.",
   "type": "Payment",

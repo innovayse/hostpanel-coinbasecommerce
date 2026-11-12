@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
@@ -17,8 +19,9 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure;
 /// <summary>
 /// Low-level HTTP client for the Checkouts API calls this plugin uses: create a checkout, read a checkout and refund a
 /// checkout. It turns every failure into a <see cref="CoinbaseCommerceApiException"/> and never logs or reports the API
-/// key, a signed token or a response body. An answer is read only up to <see cref="MaxResponseBytes"/>, and only when
-/// it comes over https from the host that was called.
+/// key, a signed token or a response body. Through <see cref="PluginHttp"/> an answer is read only up to
+/// <see cref="MaxResponseBytes"/>, a call has <see cref="RequestTimeout"/> on its clock, and an answer is believed only
+/// when it comes over https from the host that was called.
 /// </summary>
 internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
 {
@@ -27,11 +30,6 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
     /// a few kilobytes at most.
     /// </summary>
     public const int MaxResponseBytes = 1024 * 1024;
-
-    /// <summary>
-    /// How many bytes of an answer are read in one step.
-    /// </summary>
-    private const int ReadChunkBytes = 8192;
 
     /// <summary>
     /// The scheme the signed token is sent under.
@@ -59,7 +57,23 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
     private const string RefusalWithTypeTemplate = RefusalTemplate + " {ErrorType}";
 
     /// <summary>
-    /// The longest one call may take before it counts as a timeout.
+    /// The warning for a call that took longer than <see cref="RequestTimeout"/>.
+    /// </summary>
+    private const string TimeoutTemplate = "Coinbase Commerce {Operation} timed out";
+
+    /// <summary>
+    /// The warning for a call that did not complete; it names the fault, never the transport's words.
+    /// </summary>
+    private const string TransportTemplate = "Coinbase Commerce {Operation} could not be reached: {Reason}";
+
+    /// <summary>
+    /// The warning for an answer that came from another address than the one called.
+    /// </summary>
+    private const string UnexpectedHostTemplate =
+        "Coinbase Commerce {Operation} was answered from a host that was not called";
+
+    /// <summary>
+    /// The longest one call may take, to its headers and again to its whole body, before a timeout.
     /// </summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
@@ -84,9 +98,9 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
     private readonly ILogger _logger;
 
     /// <summary>
-    /// The clock the timeout of a call runs on.
+    /// Sends the calls, reads the answers within a limit and checks where an answer came from.
     /// </summary>
-    private readonly TimeProvider _time;
+    private readonly PluginHttp _pluginHttp;
 
     /// <summary>
     /// Initializes the client.
@@ -95,7 +109,7 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
     /// <param name="mode">The environment the calls go to.</param>
     /// <param name="signer">Signs the token of every call.</param>
     /// <param name="logger">Structured logger.</param>
-    /// <param name="time">The clock the timeout of a call runs on.</param>
+    /// <param name="time">The clock the timeout of a call runs on, handed to <see cref="PluginHttp"/>.</param>
     public CoinbaseCommerceApiClient(
         HttpClient http,
         CoinbaseCommerceMode mode,
@@ -107,7 +121,7 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
         _mode = mode;
         _signer = signer;
         _logger = logger;
-        _time = time;
+        _pluginHttp = new PluginHttp(time);
     }
 
     /// <inheritdoc/>
@@ -206,15 +220,14 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
             request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
-        using var timeout = new CancellationTokenSource(RequestTimeout, _time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+        HttpStatusCode? status = null;
         try
         {
-            // The headers only: with the default the client reads the whole body into memory before it returns, which
-            // would make the limit on the body below no limit at all.
-            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            RequireCalledHost(response, operation);
-            var text = await ReadBoundedAsync(response.Content, operation, response.StatusCode, linked.Token);
+            using var response = await _pluginHttp.SendAsync(_http, request, RequestTimeout, ct);
+            status = response.StatusCode;
+            PluginHttp.EnsureFinalHost(response, address);
+            var bytes = await _pluginHttp.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
+            var text = Encoding.UTF8.GetString(bytes);
             if (response.IsSuccessStatusCode)
             {
                 return text;
@@ -222,91 +235,38 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
 
             throw Failure(operation, response.StatusCode, text);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (PluginHttpException ex)
         {
-            // Only the timeout fired: the caller did not cancel. The cause is dropped: it names nothing the message
-            // needs, and a network exception can carry parts of the request.
-            _logger.LogWarning("Coinbase Commerce {Operation} timed out", operation);
-            throw new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.Timeout);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or IOException)
-        {
-            // An IOException is a body that broke after the headers had arrived; like a connection that never opened,
-            // it names nothing the message needs, so only the type of the exception is kept.
-            _logger.LogWarning(
-                "Coinbase Commerce {Operation} could not be reached: {Reason}",
-                operation,
-                ex.GetType().Name);
-            throw new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.Transport);
+            throw Translate(ex, operation, status);
         }
     }
 
     /// <summary>
-    /// Reads at most <see cref="MaxResponseBytes"/> of an answer body as text. The answer arrives with its headers read
-    /// only (see <see cref="SendAsync"/>), so the body is still on the wire when this starts: a body that announces
-    /// more than the limit is refused without a byte of it being read, and one that does not announce its length is
-    /// read in steps and abandoned as soon as it passes the limit.
+    /// Turns a fault of <see cref="PluginHttp"/> into the exception of this plugin. This is the one place the faults
+    /// are mapped. The cause is dropped: it names nothing the message needs, and a network exception can carry parts of
+    /// the request.
     /// </summary>
-    /// <param name="content">The body.</param>
-    /// <param name="operation">What is being done, for the error.</param>
-    /// <param name="status">The HTTP status of the answer, for the error.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The body text.</returns>
-    /// <exception cref="CoinbaseCommerceApiException">
-    /// The body is longer than <see cref="MaxResponseBytes"/>.
-    /// </exception>
-    private static async Task<string> ReadBoundedAsync(
-        HttpContent content,
-        string operation,
-        HttpStatusCode status,
-        CancellationToken ct)
+    /// <param name="fault">The fault.</param>
+    /// <param name="operation">What was being done.</param>
+    /// <param name="status">
+    /// The HTTP status of the answer when its headers had arrived, or <see langword="null"/> when they had not.
+    /// </param>
+    /// <returns>The exception to throw.</returns>
+    private CoinbaseCommerceApiException Translate(PluginHttpException fault, string operation, HttpStatusCode? status)
     {
-        if (content.Headers.ContentLength > MaxResponseBytes)
+        switch (fault.Fault)
         {
-            throw new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.TooLarge, status);
-        }
-
-        await using var stream = await content.ReadAsStreamAsync(ct);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
-        int read;
-        while ((read = await stream.ReadAsync(chunk.AsMemory(), ct)) > 0)
-        {
-            if (buffer.Length + read > MaxResponseBytes)
-            {
-                throw new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.TooLarge, status);
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return Encoding.UTF8.GetString(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
-    }
-
-    /// <summary>
-    /// Refuses an answer that did not come over https from the host that was called. The HTTP client of the host
-    /// follows redirects on its own, and this plugin cannot switch that off, so a redirect to another host cannot be
-    /// stopped before the request is repeated there. What this check guarantees is that such an answer is never read
-    /// and never believed. An answer that does not report the address it came from is refused too: the client of the
-    /// host always fills it in, so a missing one is not an answer this plugin can vouch for.
-    /// </summary>
-    /// <param name="response">The answer.</param>
-    /// <param name="operation">What is being done, for the error.</param>
-    /// <exception cref="CoinbaseCommerceApiException">
-    /// The final address of the answer is missing, is not https, or is not on the API host.
-    /// </exception>
-    private void RequireCalledHost(HttpResponseMessage response, string operation)
-    {
-        var final = response.RequestMessage?.RequestUri;
-        if (final is null
-            || final.Scheme != Uri.UriSchemeHttps
-            || !string.Equals(final.Host, CoinbaseCommerceHosts.ApiHost, StringComparison.OrdinalIgnoreCase))
-        {
-            _logger.LogWarning("Coinbase Commerce {Operation} was answered from a host that was not called", operation);
-            throw new CoinbaseCommerceApiException(
-                operation,
-                CoinbaseCommerceFailureKind.RedirectedAway,
-                response.StatusCode);
+            case PluginHttpFault.TooLarge:
+                return new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.TooLarge, status);
+            case PluginHttpFault.UnexpectedHost:
+                _logger.LogWarning(UnexpectedHostTemplate, operation);
+                return new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.RedirectedAway, status);
+            case PluginHttpFault.TimedOut:
+                _logger.LogWarning(TimeoutTemplate, operation);
+                return new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.Timeout);
+            default:
+                _logger.LogWarning(TransportTemplate, operation, fault.Fault);
+                return new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.Transport);
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure;
@@ -707,7 +708,7 @@ public sealed class CoinbaseCommerceApiClientTests
         Assert.DoesNotContain("connection_marker_secret", ex.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(logger.Warnings);
         Assert.Equal("Coinbase Commerce {Operation} could not be reached: {Reason}", warning.Template);
-        Assert.Equal("Coinbase Commerce get checkout could not be reached: HttpRequestException", warning.Message);
+        Assert.Equal("Coinbase Commerce get checkout could not be reached: Transport", warning.Message);
     }
 
     /// <summary>
@@ -732,7 +733,7 @@ public sealed class CoinbaseCommerceApiClientTests
         Assert.DoesNotContain(FailingReadStream.ConnectionDetail, ex.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(FailingReadStream.ConnectionDetail, ex.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(logger.Warnings);
-        Assert.Equal("Coinbase Commerce get checkout could not be reached: IOException", warning.Message);
+        Assert.Equal("Coinbase Commerce get checkout could not be reached: Transport", warning.Message);
         Assert.DoesNotContain(FailingReadStream.ConnectionDetail, warning.Message, StringComparison.Ordinal);
     }
 
@@ -796,6 +797,18 @@ public sealed class CoinbaseCommerceApiClientTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => ClientOver(handler, new()).GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, cts.Token));
+    }
+
+    /// <summary>
+    /// The HTTP client the plugin sends on does not follow a redirect, which is the rule a host of 3.7.0 or later keeps
+    /// for the client it gives a payment plugin; the SDK contract check proves it against a local listener.
+    /// </summary>
+    /// <returns>A task that completes when the check has run.</returns>
+    [Fact]
+    public async Task HttpClient_RedirectAnswer_IsNotFollowed()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }));
     }
 
     /// <summary>
