@@ -8,9 +8,10 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application;
 /// <summary>
 /// Refunds a paid checkout, safe to repeat. It sends nothing unless the checkout is the one asked for, was paid, and
 /// the refunds made so far can be read in the configured currency; a retry is answered from the refund already made,
-/// and a retry that cannot be told from a new refund is refused. A checkout that Coinbase does not know in the mode of
-/// the plugin but knows in the other one is refused as a mode mismatch, which tells the administrator what to fix. The
-/// refund is made by Coinbase in USDC to the payer; this class only asks for it.
+/// found by its mark before any amount is read, and a retry that cannot be told from a new refund is refused. A
+/// checkout that Coinbase does not know in the mode of the plugin but knows in the other one is refused as a mode
+/// mismatch, which tells the administrator what to fix. The refund is made by Coinbase in USDC to the payer; this
+/// class only asks for it.
 /// </summary>
 internal sealed class CoinbaseCommerceRefunds
 {
@@ -132,12 +133,15 @@ internal sealed class CoinbaseCommerceRefunds
             throw Refuse(CoinbaseCommerceRefusalKind.NotPaid, NotPaid);
         }
 
-        var refundedMinor = RefundedTotal(checkout);
+        // The mark is searched before any amount is read: finding it needs no amount, and a refund paid back in USDC
+        // can carry none, which must not stop a retry of a refund that already succeeded.
         var reason = CoinbaseCommerceRequestIds.RefundReason(refundKey);
         if (checkout.Refunds.FirstOrDefault(r => IsEarlierRefund(r, reason)) is { Id: { } earlierId })
         {
             return earlierId;
         }
+
+        var refundedMinor = RefundedTotal(checkout);
 
         // Failing closed: the total says this refund, or one of the same size, was made, and refunding again could pay
         // the payer twice. The difference cannot overflow: both numbers are at least zero.
@@ -178,16 +182,18 @@ internal sealed class CoinbaseCommerceRefunds
     /// <summary>
     /// Adds up what the refunds of a checkout took back, in the configured currency, see
     /// <see cref="CoinbaseCommerceRefundTotals.TrySum"/>. The checkout itself must have been made in the configured
-    /// currency, or its refunds are not in the same unit as the amount of the new refund.
+    /// currency, with an original amount that reads exactly, or its refunds are not in the same unit as the amount of
+    /// the new refund.
     /// </summary>
     /// <param name="checkout">The checkout with its refunds.</param>
     /// <returns>The total in minor units; zero or more.</returns>
     /// <exception cref="CoinbaseCommerceRefusalException">
-    /// The checkout was made in another currency, or a refund carries no amount that reads exactly in the currency.
+    /// The checkout was made in another currency or has no original amount that reads exactly, or a refund carries no
+    /// amount that reads exactly in the currency.
     /// </exception>
     private long RefundedTotal(CoinbaseCommerceCheckout checkout)
     {
-        if (!string.Equals(checkout.FiatCurrency, _currency.Alpha, StringComparison.Ordinal)
+        if (!checkout.TryReadOriginalMinor(_currency, out _)
             || !CoinbaseCommerceRefundTotals.TrySum(checkout.Refunds, _currency, out var total))
         {
             throw Refuse(CoinbaseCommerceRefusalKind.AmountsUnreadable, AmountsUnreadable);

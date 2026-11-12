@@ -22,7 +22,8 @@ internal enum CoinbaseCommerceFailureKind
     Unreadable = 3,
 
     /// <summary>
-    /// Coinbase answered 404: it does not know what was asked for.
+    /// Coinbase answered 404 with the documented <c>not_found</c> error type: it does not know what was asked for.
+    /// A 404 without that error type is <see cref="Refused"/>.
     /// </summary>
     NotFound = 4,
 

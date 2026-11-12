@@ -229,6 +229,24 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
+    /// No text of any language holds a control character, a line break included, and the help of the private key shows
+    /// the two characters backslash and n in every language, because that is what the key may be pasted with.
+    /// </summary>
+    [Fact]
+    public void Manifest_TextsHoldNoControlCharacter_AndTheKeyHelpShowsTheEscapedLineBreak()
+    {
+        foreach (var (name, texts) in Load().Locales)
+        {
+            Assert.All(
+                texts,
+                pair => Assert.False(
+                    pair.Value.Any(char.IsControl),
+                    $"The {name} text {pair.Key} holds a control character."));
+            Assert.Contains("\\n", texts["setting.apiKeySecret.help"], StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// Every label and description of a setting is a text key that exists in the English locale.
     /// </summary>
     [Fact]

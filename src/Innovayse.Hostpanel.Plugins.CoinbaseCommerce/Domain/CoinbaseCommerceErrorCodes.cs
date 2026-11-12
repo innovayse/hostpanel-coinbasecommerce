@@ -7,6 +7,12 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 internal static class CoinbaseCommerceErrorCodes
 {
     /// <summary>
+    /// The error type Coinbase writes for a resource it does not know; the only answer that proves a checkout is not
+    /// there.
+    /// </summary>
+    public const string NotFound = "not_found";
+
+    /// <summary>
     /// The error types of the documented <c>ErrorType</c> enumeration, spelt as Coinbase writes them.
     /// </summary>
     private static readonly string[] Documented =
@@ -17,7 +23,7 @@ internal static class CoinbaseCommerceErrorCodes
         "idempotency_error",
         "internal_server_error",
         "invalid_request",
-        "not_found",
+        NotFound,
         "rate_limit_exceeded",
         "request_canceled",
         "service_unavailable",

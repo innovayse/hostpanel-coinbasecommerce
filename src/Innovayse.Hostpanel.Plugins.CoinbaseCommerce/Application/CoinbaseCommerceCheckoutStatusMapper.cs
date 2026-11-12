@@ -97,8 +97,7 @@ internal static class CoinbaseCommerceCheckoutStatusMapper
         var raw = status.ToString();
         var originalMinor = 0L;
         var refundedMinor = 0L;
-        var checksOut = string.Equals(checkout.FiatCurrency, currency.Alpha, StringComparison.Ordinal)
-            && CoinbaseCommerceAmounts.TryParseMinor(checkout.FiatAmount, currency, out originalMinor)
+        var checksOut = checkout.TryReadOriginalMinor(currency, out originalMinor)
             && originalMinor > 0
             && (status != CoinbaseCommerceCheckoutStatus.PartiallyRefunded
                 || CoinbaseCommerceRefundTotals.TrySum(checkout.Refunds, currency, out refundedMinor))

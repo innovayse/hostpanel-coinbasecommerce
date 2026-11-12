@@ -29,9 +29,11 @@ public sealed class CoinbaseCommerceHostsTests
     [InlineData("https://payments.coinbase.com/payment-links/pl_01h8441j23abcd1234567890ef")]
     [InlineData("https://PAYMENTS.COINBASE.COM/payment-links/ABC")]
     [InlineData("https://payments.coinbase.com:443/x")]
-    public void IsPaymentPageUrl_AnAddressOnThePaymentPageHost_IsAccepted(string url)
+    public void TryReadPaymentPage_AnAddressOnThePaymentPageHost_IsAccepted(string url)
     {
-        Assert.True(CoinbaseCommerceHosts.IsPaymentPageUrl(url));
+        Assert.True(CoinbaseCommerceHosts.TryReadPaymentPage(url, out var page));
+        Assert.NotNull(page);
+        Assert.Equal(new Uri(url).AbsoluteUri, page.AbsoluteUri);
     }
 
     /// <summary>
@@ -54,8 +56,9 @@ public sealed class CoinbaseCommerceHostsTests
     [InlineData("https://payments.coinbase.com:8443/pay")]
     [InlineData("http://payments.coinbase.com/pay")]
     [InlineData("javascript:alert(1)")]
-    public void IsPaymentPageUrl_AnythingElse_IsRefused(string? url)
+    public void TryReadPaymentPage_AnythingElse_IsRefused(string? url)
     {
-        Assert.False(CoinbaseCommerceHosts.IsPaymentPageUrl(url));
+        Assert.False(CoinbaseCommerceHosts.TryReadPaymentPage(url, out var page));
+        Assert.Null(page);
     }
 }

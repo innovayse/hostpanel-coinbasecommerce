@@ -45,9 +45,28 @@ internal sealed record CoinbaseCommerceCheckoutRequestWire(
         return new CoinbaseCommerceCheckoutRequestWire(
             CoinbaseCommerceAmounts.ToText(instruction.AmountMinor, currency),
             currency.Alpha,
-            description.Length > MaxDescriptionLength ? description[..MaxDescriptionLength] : description,
+            Truncate(description),
             new CoinbaseCommerceCheckoutMetadataWire(instruction.OrderNumber),
             instruction.ReturnUrl,
             instruction.ReturnUrl);
+    }
+
+    /// <summary>
+    /// Cuts a description to the length Coinbase takes, without splitting a surrogate pair: a cut that would leave the
+    /// first half of a pair at the end stops one character earlier, so the text stays valid.
+    /// </summary>
+    /// <param name="description">The description.</param>
+    /// <returns>The description, at most <see cref="MaxDescriptionLength"/> characters.</returns>
+    private static string Truncate(string description)
+    {
+        if (description.Length <= MaxDescriptionLength)
+        {
+            return description;
+        }
+
+        var length = char.IsHighSurrogate(description[MaxDescriptionLength - 1])
+            ? MaxDescriptionLength - 1
+            : MaxDescriptionLength;
+        return description[..length];
     }
 }

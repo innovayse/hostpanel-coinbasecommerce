@@ -164,7 +164,7 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
         }
 
         // The payer is sent to whatever address Coinbase names; only a Coinbase address may reach the host.
-        if (!CoinbaseCommerceHosts.IsPaymentPageUrl(checkout.Url))
+        if (!CoinbaseCommerceHosts.TryReadPaymentPage(checkout.Url, out var paymentPage))
         {
             throw new CoinbaseCommerceRefusalException(
                 CoinbaseCommerceRefusalKind.ForeignRedirect,
@@ -178,7 +178,7 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
                 "Coinbase Commerce: the checkout that was created does not carry the amount that was asked for.");
         }
 
-        return new PaymentSession(checkout.Id, checkout.Url);
+        return new PaymentSession(checkout.Id, paymentPage.AbsoluteUri);
     }
 
     /// <inheritdoc/>
@@ -207,15 +207,15 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Refused: a refund without a host refund id cannot be repeated safely, so it throws a
-    /// <see cref="NotSupportedException"/> at once. The host calls
+    /// Refused: a refund without a host refund id cannot be repeated safely, so the returned task is faulted with a
+    /// <see cref="NotSupportedException"/> before any call is made. The host calls
     /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
     /// </remarks>
-    /// <exception cref="NotSupportedException">Always.</exception>
+    /// <returns>A task that is always faulted with a <see cref="NotSupportedException"/>.</returns>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        throw new NotSupportedException(
-            "A Coinbase Commerce refund needs the host's refund id, so a retry cannot refund twice.");
+        return Task.FromException<string>(new NotSupportedException(
+            "A Coinbase Commerce refund needs the host's refund id, so a retry cannot refund twice."));
     }
 
     /// <inheritdoc/>
@@ -276,9 +276,7 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
         long amountMinor,
         CoinbaseCommerceCurrency currency)
     {
-        return string.Equals(checkout.FiatCurrency, currency.Alpha, StringComparison.Ordinal)
-            && CoinbaseCommerceAmounts.TryParseMinor(checkout.FiatAmount, currency, out var reported)
-            && reported == amountMinor;
+        return checkout.TryReadOriginalMinor(currency, out var reported) && reported == amountMinor;
     }
 
     /// <summary>

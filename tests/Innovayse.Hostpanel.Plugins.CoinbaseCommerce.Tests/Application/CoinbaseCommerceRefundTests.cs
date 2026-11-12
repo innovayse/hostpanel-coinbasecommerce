@@ -185,6 +185,33 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
+    /// A retry finds its refund by the mark before any amount is read, so a refund paid back in USDC that carries no
+    /// fiat amount, or another refund that cannot be read, does not stop a retry of a refund that already succeeded.
+    /// </summary>
+    [Fact]
+    public async Task Refund_ARetryNextToARefundThatCannotBeRead_AnswersTheEarlierRefund()
+    {
+        var harness = new GatewayHarness();
+        var marked = CoinbaseCommerceSamples.Refund(
+            "68f7a946db0529ea9b6d3b77",
+            "COMPLETED",
+            ReasonOf("refund-1"),
+            "5.00");
+        var unreadable = CoinbaseCommerceSamples.Refund(
+            "68f7a946db0529ea9b6d3b88",
+            "COMPLETED",
+            "other",
+            fiatAmount: null,
+            fiatCurrency: null);
+        harness.ReplyToRead(Paid(unreadable, marked));
+
+        var id = await harness.Gateway.RefundAsync(Refund("refund-1", 500, 0), default);
+
+        Assert.Equal("68f7a946db0529ea9b6d3b77", id);
+        Assert.Single(harness.Handler.Requests);
+    }
+
+    /// <summary>
     /// A failed earlier refund under the same mark is not an answer: the refund is sent again.
     /// </summary>
     [Fact]
@@ -456,8 +483,8 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
-    /// The overload without the host's refund id cannot be repeated safely, so it is refused at once, before any
-    /// call is made.
+    /// The overload without the host's refund id cannot be repeated safely, so its task is faulted at once,
+    /// before any call is made.
     /// </summary>
     [Fact]
     public async Task Refund_WithoutTheHostsRefundId_IsNotSupported()

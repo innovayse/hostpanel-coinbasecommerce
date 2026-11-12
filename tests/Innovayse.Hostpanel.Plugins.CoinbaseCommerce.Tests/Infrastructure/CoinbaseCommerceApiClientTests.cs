@@ -278,6 +278,29 @@ public sealed class CoinbaseCommerceApiClientTests
     }
 
     /// <summary>
+    /// A 404 that does not name the documented <c>not_found</c> error type proves nothing about the checkout: an HTML
+    /// page of a proxy, an answer with no error type and one that names another type are raised as a refusal, never
+    /// read as a missing checkout.
+    /// </summary>
+    /// <param name="body">The body of the 404 answer.</param>
+    [Theory]
+    [InlineData("<html><body>404 Not Found</body></html>")]
+    [InlineData("{ \"message\": \"no such page\" }")]
+    [InlineData("")]
+    [InlineData("{ \"errorType\": \"forbidden\" }")]
+    [InlineData("{ \"errorType\": \"Not_Found\" }")]
+    public async Task GetCheckout_ANotFoundWithoutTheDocumentedErrorType_IsRaisedAsARefusal(string body)
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, CoinbaseCommerceSamples.CheckoutPath(), HttpStatusCode.NotFound, body);
+
+        var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
+            () => ClientOver(handler, new()).GetCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
+
+        Assert.Equal(CoinbaseCommerceFailureKind.Refused, ex.Kind);
+    }
+
+    /// <summary>
     /// Any other refusal of a read is raised, never read as a missing checkout.
     /// </summary>
     [Fact]

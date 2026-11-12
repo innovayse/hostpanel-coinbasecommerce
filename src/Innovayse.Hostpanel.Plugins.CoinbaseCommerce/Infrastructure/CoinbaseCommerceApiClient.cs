@@ -339,19 +339,27 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
             _logger.LogWarning(RefusalWithTypeTemplate, operation, (int)status, errorType);
         }
 
-        return new CoinbaseCommerceApiException(operation, FailureKindOf(status), status, errorType);
+        return new CoinbaseCommerceApiException(operation, FailureKindOf(status, errorType), status, errorType);
     }
 
     /// <summary>
     /// Tells which kind of failure an HTTP status is, so a retry later differs from a refusal.
     /// </summary>
     /// <param name="status">The HTTP status of a failure answer.</param>
-    /// <returns>The kind.</returns>
-    private static CoinbaseCommerceFailureKind FailureKindOf(HttpStatusCode status)
+    /// <param name="errorType">
+    /// The bounded error type of the answer, or <see langword="null"/> when it named none.
+    /// </param>
+    /// <returns>
+    /// The kind. A 404 is <see cref="CoinbaseCommerceFailureKind.NotFound"/> only when Coinbase names the documented
+    /// <c>not_found</c> error type; any other 404, such as the HTML page of a proxy or an answer with no error type,
+    /// proves nothing about the checkout and is a refusal.
+    /// </returns>
+    private static CoinbaseCommerceFailureKind FailureKindOf(HttpStatusCode status, string? errorType)
     {
         return status switch
         {
-            HttpStatusCode.NotFound => CoinbaseCommerceFailureKind.NotFound,
+            HttpStatusCode.NotFound when errorType == CoinbaseCommerceErrorCodes.NotFound
+                => CoinbaseCommerceFailureKind.NotFound,
             HttpStatusCode.TooManyRequests => CoinbaseCommerceFailureKind.RateLimited,
             >= HttpStatusCode.InternalServerError => CoinbaseCommerceFailureKind.ServerError,
             _ => CoinbaseCommerceFailureKind.Refused,

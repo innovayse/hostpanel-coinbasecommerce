@@ -51,6 +51,28 @@ public sealed class CoinbaseCommerceCreatePaymentTests
     }
 
     /// <summary>
+    /// The payer is handed the normalised address that was checked, not the raw text Coinbase wrote: the host is lower
+    /// cased and the default port is dropped.
+    /// </summary>
+    [Fact]
+    public async Task CreatePayment_TheRedirectIsTheNormalisedAddress()
+    {
+        var harness = new GatewayHarness();
+        ReplyToCreate(
+            harness,
+            CoinbaseCommerceSamples.Checkout(
+                "ACTIVE",
+                "25.00",
+                "EUR",
+                CoinbaseCommerceSamples.CheckoutId,
+                "https://PAYMENTS.COINBASE.COM:443/payment-links/pl_1"));
+
+        var session = await harness.Gateway.CreatePaymentAsync(CoinbaseCommerceSamples.Instruction, default);
+
+        Assert.Equal("https://payments.coinbase.com/payment-links/pl_1", session.RedirectUrl);
+    }
+
+    /// <summary>
     /// A repeat of the same attempt carries the same idempotency key, and another attempt carries another one.
     /// </summary>
     [Fact]

@@ -25,16 +25,25 @@ internal static class CoinbaseCommerceHosts
     /// <summary>
     /// Tells whether an address is a plain <c>https</c> address on the payment page host: no user info and no port
     /// other than the default, so what the payer sees is what the browser opens. The path is not pinned, because the
-    /// documentation does not say what the pages of the sandbox look like.
+    /// documentation does not say what the pages of the sandbox look like. The address handed on is the parsed one,
+    /// so the payer is sent exactly what was checked and not the raw text.
     /// </summary>
     /// <param name="url">The address to check; may be <see langword="null"/>.</param>
+    /// <param name="page">The parsed address; <see langword="null"/> when the method answers false.</param>
     /// <returns><see langword="true"/> when it is an https address on the payment page host.</returns>
-    public static bool IsPaymentPageUrl([NotNullWhen(true)] string? url)
+    public static bool TryReadPaymentPage(string? url, [NotNullWhen(true)] out Uri? page)
     {
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)
             && uri.Scheme == Uri.UriSchemeHttps
             && uri.IsDefaultPort
             && uri.UserInfo.Length == 0
-            && uri.Host.Equals(PaymentPageHost, StringComparison.OrdinalIgnoreCase);
+            && uri.Host.Equals(PaymentPageHost, StringComparison.OrdinalIgnoreCase))
+        {
+            page = uri;
+            return true;
+        }
+
+        page = null;
+        return false;
     }
 }

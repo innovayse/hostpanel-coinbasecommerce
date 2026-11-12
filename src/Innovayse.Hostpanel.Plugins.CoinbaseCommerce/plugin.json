@@ -207,7 +207,7 @@
       "setting.apiKeyName": "API key name",
       "setting.apiKeyName.help": "The name of the API key created in the Coinbase Developer Platform, for example organizations/your-organization-id/apiKeys/your-key-id. The key needs at least the View permission of the Checkouts API.",
       "setting.apiKeySecret": "API key private key",
-      "setting.apiKeySecret.help": "The private key of that API key, the PEM text that starts with -----BEGIN EC PRIVATE KEY-----. It may be pasted on one line with \n in place of each line break. Create the key with the ECDSA signature algorithm; a key made with the default Ed25519 algorithm is refused.",
+      "setting.apiKeySecret.help": "The private key of that API key, the PEM text that starts with -----BEGIN EC PRIVATE KEY-----. It may be pasted on one line with \\n in place of each line break. Create the key with the ECDSA signature algorithm; a key made with the default Ed25519 algorithm is refused.",
       "setting.currency": "Currency",
       "setting.currency.help": "The one currency invoices are priced in. Coinbase converts the amount to USDC when the checkout is created. Invoices in any other currency are not offered Coinbase Commerce."
     },
@@ -219,7 +219,7 @@
       "setting.apiKeyName": "Имя API-ключа",
       "setting.apiKeyName.help": "Имя API-ключа, созданного в Coinbase Developer Platform, например organizations/your-organization-id/apiKeys/your-key-id. Ключу нужно как минимум право View для Checkouts API.",
       "setting.apiKeySecret": "Закрытый ключ API",
-      "setting.apiKeySecret.help": "Закрытый ключ этого API-ключа, текст PEM, который начинается с -----BEGIN EC PRIVATE KEY-----. Его можно вставить одной строкой, заменив каждый перенос строки на \n. Создавайте ключ с алгоритмом подписи ECDSA; ключ с алгоритмом Ed25519 по умолчанию отклоняется.",
+      "setting.apiKeySecret.help": "Закрытый ключ этого API-ключа, текст PEM, который начинается с -----BEGIN EC PRIVATE KEY-----. Его можно вставить одной строкой, заменив каждый перенос строки на \\n. Создавайте ключ с алгоритмом подписи ECDSA; ключ с алгоритмом Ed25519 по умолчанию отклоняется.",
       "setting.currency": "Валюта",
       "setting.currency.help": "Единственная валюта, в которой выставляются счета. Coinbase переводит сумму в USDC при создании оплаты. Счета в другой валюте не получают Coinbase Commerce."
     },
@@ -231,7 +231,7 @@
       "setting.apiKeyName": "API բանալու անունը",
       "setting.apiKeyName.help": "Coinbase Developer Platform-ում ստեղծված API բանալու անունը, օրինակ՝ organizations/your-organization-id/apiKeys/your-key-id։ Բանալուն պետք է առնվազն View իրավունք Checkouts API-ի համար։",
       "setting.apiKeySecret": "API-ի գաղտնի բանալի",
-      "setting.apiKeySecret.help": "Այդ API բանալու գաղտնի բանալին՝ PEM տեքստ, որը սկսվում է -----BEGIN EC PRIVATE KEY----- տողով։ Այն կարելի է մտցնել մեկ տողով՝ տողադարձերը փոխարինելով \n-ով։ Ստեղծեք բանալին ECDSA ստորագրման ալգորիթմով. լռելյայն Ed25519 ալգորիթմով բանալին մերժվում է։",
+      "setting.apiKeySecret.help": "Այդ API բանալու գաղտնի բանալին՝ PEM տեքստ, որը սկսվում է -----BEGIN EC PRIVATE KEY----- տողով։ Այն կարելի է մտցնել մեկ տողով՝ տողադարձերը փոխարինելով \\n-ով։ Ստեղծեք բանալին ECDSA ստորագրման ալգորիթմով. լռելյայն Ed25519 ալգորիթմով բանալին մերժվում է։",
       "setting.currency": "Արժույթ",
       "setting.currency.help": "Միակ արժույթը, որով հաշիվներ են դուրս գրվում։ Coinbase-ը գումարը USDC է վերածում վճարումը ստեղծելիս։ Այլ արժույթով հաշիվներին Coinbase Commerce չի առաջարկվում։"
     }

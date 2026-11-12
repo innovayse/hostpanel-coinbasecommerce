@@ -332,6 +332,26 @@ public sealed class CoinbaseCommerceGetStatusTests
     }
 
     /// <summary>
+    /// A 404 that is not the documented <c>not_found</c> answer of Coinbase, such as an HTML page, is not a missing
+    /// checkout: the failure is raised and the payment is not declined, so the host asks again.
+    /// </summary>
+    /// <param name="body">The body of the 404 answer.</param>
+    [Theory]
+    [InlineData("<html><body>404 Not Found</body></html>")]
+    [InlineData("{ \"message\": \"no such page\" }")]
+    public async Task GetStatus_ANotFoundWithoutTheDocumentedErrorType_IsRaisedNotDeclined(string body)
+    {
+        var harness = new GatewayHarness();
+        harness.ReplyToRead(body, HttpStatusCode.NotFound);
+
+        var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
+            () => harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default));
+
+        Assert.Equal(CoinbaseCommerceFailureKind.Refused, ex.Kind);
+        Assert.Single(harness.Handler.Requests);
+    }
+
+    /// <summary>
     /// A checkout unknown here but known in the other environment is a setup mistake the administrator must see, not a
     /// payment that was never made.
     /// </summary>
