@@ -115,13 +115,13 @@ public sealed class CoinbaseCommerceApiClientTests
     /// <summary>
     /// The sandbox and live are told apart by the path alone, on the same host.
     /// </summary>
-    /// <param name="mode">The environment.</param>
-    /// <param name="sandbox">Whether the sandbox path is expected.</param>
+    /// <param name="sandbox"><see langword="true"/> for the sandbox, <see langword="false"/> for live.</param>
     [Theory]
-    [InlineData(CoinbaseCommerceMode.Sandbox, true)]
-    [InlineData(CoinbaseCommerceMode.Live, false)]
-    public async Task GetCheckout_UsesThePathOfTheMode(CoinbaseCommerceMode mode, bool sandbox)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetCheckout_UsesThePathOfTheMode(bool sandbox)
     {
+        var mode = sandbox ? CoinbaseCommerceMode.Sandbox : CoinbaseCommerceMode.Live;
         var handler = new FakeHttpMessageHandler();
         var path = CoinbaseCommerceSamples.CheckoutPath(sandbox: sandbox);
         handler.Reply(HttpMethod.Get, path, HttpStatusCode.OK, CoinbaseCommerceSamples.Checkout("ACTIVE"));
