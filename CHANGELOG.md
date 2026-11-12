@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The refunded total fails closed when the original amount of the checkout cannot be read: a refund of a checkout in the
+  configured currency whose `fiatAmount` is missing or does not read exactly is refused as amounts unreadable before
+  anything is sent, and a test covers each unreadable spelling.
+
 ## [1.0.0]
 
 The first release; the version in `plugin.json` and the project is 1.0.0, and the release tag is `v1.0.0`.
