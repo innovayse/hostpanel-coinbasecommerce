@@ -356,6 +356,10 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
     /// </returns>
     private static CoinbaseCommerceFailureKind FailureKindOf(HttpStatusCode status, string? errorType)
     {
+        // A missing checkout declines the payment, so the word of whatever answered is not enough: the Checkouts API
+        // spec gives the not_found error type as the body of its 404 on a checkout, and only that body proves Coinbase
+        // itself said the checkout is not there. Any other 404, such as the page of a proxy, stays a refusal and the
+        // host asks again.
         return status switch
         {
             HttpStatusCode.NotFound when errorType == CoinbaseCommerceErrorCodes.NotFound

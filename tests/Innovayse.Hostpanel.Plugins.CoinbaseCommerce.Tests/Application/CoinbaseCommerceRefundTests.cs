@@ -307,6 +307,30 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
+    /// A checkout in the configured currency whose original amount cannot be read exactly fails the total of its
+    /// refunds closed, so nothing is sent: without that amount there is nothing the refunds can be measured against.
+    /// </summary>
+    /// <param name="fiatAmount">The original amount of the checkout; <see langword="null"/> leaves it out.</param>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("abc")]
+    [InlineData("25.001")]
+    [InlineData("-25.00")]
+    [InlineData("2,500.00")]
+    public async Task Refund_ACheckoutWhoseAmountCannotBeRead_IsRefused(string? fiatAmount)
+    {
+        var harness = new GatewayHarness();
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", fiatAmount));
+
+        var ex = await Assert.ThrowsAsync<CoinbaseCommerceRefusalException>(
+            () => harness.Gateway.RefundAsync(Refund(), default));
+
+        Assert.Equal(CoinbaseCommerceRefusalKind.AmountsUnreadable, ex.Kind);
+        Assert.Single(harness.Handler.Requests);
+    }
+
+    /// <summary>
     /// A refund whose amount or currency cannot be read exactly makes the total unreadable, so nothing is sent.
     /// </summary>
     /// <param name="fiatAmount">The amount of the earlier refund; <see langword="null"/> leaves it out.</param>

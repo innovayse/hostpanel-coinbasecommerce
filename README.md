@@ -66,6 +66,9 @@ Confirmed in the documentation:
 - The sandbox is the same API behind `/sandbox`, with the same keys and the same token format.
 - An API key with the View scope (`rat#view`) is enough to create, read and refund checkouts; the refund call needs no other scope.
 - The error body names an `errorType` from a list of twelve, and every call is limited to a 256 KiB request.
+- A 404 on the get and the refund call of a checkout answers the `not_found` error type, as the response examples of the
+  Checkouts API specification (`checkouts-spec.yaml`) show. Only that body proves a checkout is missing; any other 404,
+  such as the page of a proxy, is a refusal.
 
 Still assumed:
 
@@ -73,11 +76,44 @@ Still assumed:
 - `fiatAmount` and `fiatCurrency` are present on a checkout made in any fiat currency, USD included. The documentation says they are present "if payment was created with a fiat currency". A checkout without them is never paid by this plugin.
 - Every currency on the list is a fiat currency the Checkouts API converts. The documentation names USD, EUR, SGD and GBP "etc." and gives no full list.
 - The refunds of a checkout carry their `reason`, `fiatAmount` and `fiatCurrency` when the refund was asked in a fiat currency, so a retry can find its refund by the mark in the reason and add the refunds up.
-- The hosted payment page of the sandbox is on `payments.coinbase.com` too, the host of the documentation example for the live page, `https://payments.coinbase.com/payment-links/...`. The plugin pins the host and not the path; if the sandbox serves its pages elsewhere, the payment is refused as a foreign redirect and the pin has to move.
+- The hosted payment page of the sandbox is on `payments.coinbase.com` too, the host of the documentation example for
+  the live page, `https://payments.coinbase.com/payment-links/...`. The sandbox page of the documentation only says to
+  open the returned checkout URL and names no host. The plugin pins the host and not the path; if the sandbox serves its
+  pages elsewhere, the payment is refused as a foreign redirect and the pin has to move. The first sandbox run settles
+  it, see "Release checks in the sandbox".
 - A checkout of one environment answers 404 in the other.
 - A payment that is too small or too late leaves the checkout `ACTIVE` or `PROCESSING`. The documentation does not describe underpayment, overpayment or a late payment, so the plugin cannot tell them apart and never pays them.
 - A crypto refund is paid back to the payer by Coinbase, in USDC, without a step by the merchant. The documentation says the refund call "initiates" a refund and gives it a status, but not how long it takes.
 - The idempotency key of a refund is remembered long enough for a retry. The plugin does not rely on it alone: the mark in the reason finds an earlier refund after the key is forgotten.
+
+## Release checks in the sandbox
+
+The tests run against a fake HTTP handler and CI has no Coinbase account, so the two checks below cannot run there. A
+maintainer runs them by hand before a release, with `mode` set to `sandbox`, and writes the result on the release pull
+request. They need a Coinbase Business account and an ECDSA API key. The sandbox page of the Coinbase documentation
+describes the setup: the same API keys as live, the `/sandbox` path segment, payments in USDC on the Base Sepolia
+testnet from a wallet funded at the CDP faucet, a cap on the amount of a refund (see "Minimum amounts" above) and
+sandbox data purged after 30 days.
+
+1. **First sandbox run: the payment page.** Create a payment and take the address the plugin returns for the payer. It
+   is the normalised absolute form of the address Coinbase named (`Uri.AbsoluteUri` of the parsed address), not the raw
+   text. Open it in a browser and check that it opens the payment page of the checkout. Then read its host: it must be
+   `payments.coinbase.com`. If the sandbox serves its pages from another host, create refuses the payment as a foreign
+   redirect; move the pin (`CoinbaseCommerceHosts.PaymentPageHost`) and correct the assumption above.
+2. **One full pass before a release: create, pay, status, refund.**
+   - Create: a payment of a small amount in the configured currency answers a session whose id is a checkout id of 24
+     lower case hexadecimal characters. The checkout reports the original `fiatAmount` and `fiatCurrency` that were
+     asked for, which is an assumption above.
+   - Pay: pay the checkout from a wallet that holds testnet USDC on Base Sepolia.
+   - Status: before the payment the status is `Pending`; after it, `Paid` with the checkout id as transaction id and the
+     original amount and currency of the invoice.
+   - Refund: refund part of the payment, under the sandbox cap, then repeat the call with the same host refund id. The
+     repeat must answer the same refund id and create no second refund at Coinbase. Read the checkout and confirm that
+     its refund carries the mark in its `reason` and its `fiatAmount` and `fiatCurrency`, which is also an assumption
+     above. The status then reads `Paid` for the net amount. Refund the rest: the status reads `Declined` with a warning
+     in the log.
+
+A check that fails is fixed, or written down under "Still assumed", before the release.
 
 ## Marketplace listing
 
@@ -96,4 +132,5 @@ dotnet build -p:NuGetAudit=false
 dotnet test --no-build
 ```
 
-Releases are made only by a maintainer, as described in [rules/plugin.md](rules/plugin.md).
+Releases are made only by a maintainer, as described in [rules/plugin.md](rules/plugin.md), after the sandbox checks
+have passed, see [Release checks in the sandbox](#release-checks-in-the-sandbox).
