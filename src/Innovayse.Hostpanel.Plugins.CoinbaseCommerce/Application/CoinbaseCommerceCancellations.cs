@@ -169,7 +169,7 @@ internal sealed class CoinbaseCommerceCancellations
 
         return OutcomeOf(status) is { } outcome
             ? new PaymentCancelResult(outcome, null)
-: throw NotCancelled();
+            : throw NotCancelled();
     }
 
     /// <summary>

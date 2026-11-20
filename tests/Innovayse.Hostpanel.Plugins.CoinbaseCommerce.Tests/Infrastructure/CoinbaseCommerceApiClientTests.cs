@@ -151,21 +151,39 @@ public sealed class CoinbaseCommerceApiClientTests
     }
 
     /// <summary>
-    /// A key Coinbase rejects fails the check as a refusal.
+    /// A key Coinbase rejects is reported as rejected, not raised.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task CheckApiKey_RejectedKey_IsARefusal()
+    public async Task CheckApiKey_RejectedKey_IsReportedAsRejected()
     {
         var handler = new FakeHttpMessageHandler();
         handler.Reply(
             HttpMethod.Get, CoinbaseCommerceSamples.CheckoutsPath(), HttpStatusCode.Unauthorized, CoinbaseCommerceSamples.Error());
 
-        var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
-            () => ClientOver(handler, new()).CheckApiKeyAsync(default));
+        var check = await ClientOver(handler, new()).CheckApiKeyAsync(default);
 
-        Assert.Equal(CoinbaseCommerceFailureKind.Refused, ex.Kind);
+        Assert.Equal(CoinbaseCommerceKeyCheckOutcome.Rejected, check.Outcome);
+        Assert.Null(check.Detail);
     }
+
+    /// <summary>
+    /// A Coinbase that fails is reported as not answered, with a detail that names no answer text.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CheckApiKey_ServerFailure_IsReportedAsNotAnswered()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, CoinbaseCommerceSamples.CheckoutsPath(), HttpStatusCode.InternalServerError, CoinbaseCommerceSamples.Error());
+
+        var check = await ClientOver(handler, new()).CheckApiKeyAsync(default);
+
+        Assert.Equal(CoinbaseCommerceKeyCheckOutcome.NotAnswered, check.Outcome);
+        Assert.Contains("HTTP 500", check.Detail, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// A read is sent to the API host with a signed token as a bearer credential and no idempotency key.
     /// </summary>

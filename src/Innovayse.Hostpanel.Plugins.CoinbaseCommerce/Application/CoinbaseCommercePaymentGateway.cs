@@ -8,7 +8,6 @@ using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Exceptions;
-using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Exceptions.Enums;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -314,19 +313,17 @@ public sealed class CoinbaseCommercePaymentGateway
         }
 
         var modeName = CoinbaseCommerceModes.Name(mode);
-        try
+        var keyCheck = await client.CheckApiKeyAsync(ct);
+        if (keyCheck.Outcome == CoinbaseCommerceKeyCheckOutcome.Rejected)
         {
-            await client.CheckApiKeyAsync(ct);
-        }
-        catch (CoinbaseCommerceApiException ex) when (ex.Kind == CoinbaseCommerceFailureKind.Refused)
-        {
-            // The call carries nothing but the key, so a refusal of it is the key being refused.
             return new PluginStatusReport(
                 PluginHealth.Unavailable, $"Coinbase rejected the API key for the {modeName} mode.");
         }
-        catch (CoinbaseCommerceApiException ex)
+
+        if (keyCheck.Outcome == CoinbaseCommerceKeyCheckOutcome.NotAnswered)
         {
-            return new PluginStatusReport(PluginHealth.Unavailable, $"Coinbase could not be asked: {ex.Message}");
+            return new PluginStatusReport(
+                PluginHealth.Unavailable, $"Coinbase could not be asked: {keyCheck.Detail}");
         }
 
         return ConfiguredCurrency() is null

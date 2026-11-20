@@ -76,10 +76,12 @@ internal interface ICoinbaseCommerceApi
     Task<CoinbaseCommerceCheckout?> DeactivateCheckoutAsync(string checkoutId, CancellationToken ct);
 
     /// <summary>
-    /// Makes one authenticated call that changes nothing, so a rejected key shows up as a failure.
+    /// Makes one authenticated call that changes nothing, so a rejected key shows up in the answer.
     /// </summary>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>A task that completes when Coinbase accepted the key in the mode of the client.</returns>
-    /// <remarks>Fails with the typed exception above when Coinbase refuses the key or cannot be reached.</remarks>
-    Task CheckApiKeyAsync(CancellationToken ct);
+    /// <returns>
+    /// Whether Coinbase accepted the key in the mode of the client, refused it, or could not be asked.
+    /// </returns>
+    /// <remarks>A refusal and an unreachable Coinbase are answers, not failures, so this call raises none of them.</remarks>
+    Task<CoinbaseCommerceKeyCheck> CheckApiKeyAsync(CancellationToken ct);
 }

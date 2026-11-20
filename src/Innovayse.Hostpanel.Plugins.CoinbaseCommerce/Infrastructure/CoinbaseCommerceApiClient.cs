@@ -200,13 +200,25 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
     }
 
     /// <inheritdoc/>
-    /// <exception cref="CoinbaseCommerceApiException">Coinbase refused the key or could not be reached.</exception>
-    public async Task CheckApiKeyAsync(CancellationToken ct)
+    public async Task<CoinbaseCommerceKeyCheck> CheckApiKeyAsync(CancellationToken ct)
     {
         // The list is asked for without a query, because the token names the request path alone; the answer is only
         // proof that the key is accepted, so it is not read.
         var path = CoinbaseCommerceEndpoints.Checkouts(_mode);
-        await SendAsync(HttpMethod.Get, path, CoinbaseCommerceOperations.CheckApiKey, null, null, ct);
+        try
+        {
+            await SendAsync(HttpMethod.Get, path, CoinbaseCommerceOperations.CheckApiKey, null, null, ct);
+            return new CoinbaseCommerceKeyCheck(CoinbaseCommerceKeyCheckOutcome.Accepted, null);
+        }
+        catch (CoinbaseCommerceApiException ex) when (ex.Kind == CoinbaseCommerceFailureKind.Refused)
+        {
+            // The call carries nothing but the key, so a refusal of it is the key being refused.
+            return new CoinbaseCommerceKeyCheck(CoinbaseCommerceKeyCheckOutcome.Rejected, null);
+        }
+        catch (CoinbaseCommerceApiException ex)
+        {
+            return new CoinbaseCommerceKeyCheck(CoinbaseCommerceKeyCheckOutcome.NotAnswered, ex.Message);
+        }
     }
 
     /// <summary>
