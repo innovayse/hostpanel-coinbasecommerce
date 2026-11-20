@@ -17,8 +17,9 @@ using Microsoft.Extensions.Logging;
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure;
 
 /// <summary>
-/// Low-level HTTP client for the Checkouts API calls this plugin uses: create a checkout, read a checkout and refund a
-/// checkout. It turns every failure into a <see cref="CoinbaseCommerceApiException"/> and never logs or reports the API
+/// Low-level HTTP client for the Checkouts API calls this plugin uses: create, read, deactivate and refund a
+/// checkout, and one call that only checks the key. It turns every failure into a
+/// <see cref="CoinbaseCommerceApiException"/> and never logs or reports the API
 /// key, a signed token or a response body. Through <see cref="PluginHttp"/> an answer is read only up to
 /// <see cref="MaxResponseBytes"/>, a call has <see cref="RequestTimeout"/> on its clock, and an answer is believed only
 /// when it comes over https from the host that was called.
@@ -177,6 +178,35 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
         var refund = Read<CoinbaseCommerceRefundResultWire>(text, operation).Refund
             ?? throw new CoinbaseCommerceApiException(operation, CoinbaseCommerceFailureKind.Unreadable);
         return refund.ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CoinbaseCommerceApiException">Coinbase failed in a way other than refusing the call.</exception>
+    public async Task<CoinbaseCommerceCheckout?> DeactivateCheckoutAsync(string checkoutId, CancellationToken ct)
+    {
+        var operation = CoinbaseCommerceOperations.DeactivateCheckout;
+        var path = CoinbaseCommerceEndpoints.Deactivate(_mode, checkoutId);
+        try
+        {
+            var text = await SendAsync(HttpMethod.Post, path, operation, null, null, ct);
+            return Read<CoinbaseCommerceCheckoutWire>(text, operation).ToDomain();
+        }
+        catch (CoinbaseCommerceApiException ex) when (ex.Kind == CoinbaseCommerceFailureKind.Refused)
+        {
+            // Only an open checkout can be deactivated, so a refusal is an answer, not a failure: the caller reads the
+            // checkout again to see what became of it.
+            return null;
+        }
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="CoinbaseCommerceApiException">Coinbase refused the key or could not be reached.</exception>
+    public async Task CheckApiKeyAsync(CancellationToken ct)
+    {
+        // The list is asked for without a query, because the token names the request path alone; the answer is only
+        // proof that the key is accepted, so it is not read.
+        var path = CoinbaseCommerceEndpoints.Checkouts(_mode);
+        await SendAsync(HttpMethod.Get, path, CoinbaseCommerceOperations.CheckApiKey, null, null, ct);
     }
 
     /// <summary>

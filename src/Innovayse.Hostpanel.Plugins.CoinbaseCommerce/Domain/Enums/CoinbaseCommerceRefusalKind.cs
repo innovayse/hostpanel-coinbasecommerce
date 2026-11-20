@@ -60,4 +60,9 @@ internal enum CoinbaseCommerceRefusalKind
     /// The checkout that was created does not carry the amount and currency that were asked for.
     /// </summary>
     AmountMismatch = 11,
+
+    /// <summary>
+    /// The checkout to cancel is still open after Coinbase was asked to deactivate it.
+    /// </summary>
+    NotCancelled = 12,
 }

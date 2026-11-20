@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application;
@@ -79,12 +80,14 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The gateway claims no cancel capability: a checkout nobody pays expires by itself.
+    /// The gateway claims the cancel and the status capabilities: an open checkout is deactivated on request, and the
+    /// admin's Test Connection makes a real call.
     /// </summary>
     [Fact]
-    public void Gateway_IsNotAPaymentCancelPlugin()
+    public void Gateway_IsAPaymentCancelPluginWithAStatusReport()
     {
-        Assert.False(typeof(IPaymentCancelPlugin).IsAssignableFrom(typeof(CoinbaseCommercePaymentGateway)));
+        Assert.True(typeof(IPaymentCancelPlugin).IsAssignableFrom(typeof(CoinbaseCommercePaymentGateway)));
+        Assert.True(typeof(IPluginStatus).IsAssignableFrom(typeof(CoinbaseCommercePaymentGateway)));
     }
 
     /// <summary>

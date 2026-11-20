@@ -58,4 +58,28 @@ internal interface ICoinbaseCommerceApi
         string idempotencyKey,
         string reason,
         CancellationToken ct);
+
+    /// <summary>
+    /// Deactivates a checkout that is still open, so it takes no payment any more.
+    /// </summary>
+    /// <param name="checkoutId">The checkout id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>
+    /// The checkout as Coinbase reports it after the call, or <see langword="null"/> when Coinbase refused to deactivate
+    /// it.
+    /// </returns>
+    /// <remarks>
+    /// A refusal is the answer <see langword="null"/>: Coinbase deactivates only an open checkout, and what became of it
+    /// is read with a new read. Any other failure is the typed exception above, as for every call, when Coinbase cannot be
+    /// reached.
+    /// </remarks>
+    Task<CoinbaseCommerceCheckout?> DeactivateCheckoutAsync(string checkoutId, CancellationToken ct);
+
+    /// <summary>
+    /// Makes one authenticated call that changes nothing, so a rejected key shows up as a failure.
+    /// </summary>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>A task that completes when Coinbase accepted the key in the mode of the client.</returns>
+    /// <remarks>Fails with the typed exception above when Coinbase refuses the key or cannot be reached.</remarks>
+    Task CheckApiKeyAsync(CancellationToken ct);
 }

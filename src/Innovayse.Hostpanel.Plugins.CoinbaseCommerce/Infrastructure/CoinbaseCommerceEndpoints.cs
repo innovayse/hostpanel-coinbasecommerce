@@ -25,6 +25,11 @@ internal static class CoinbaseCommerceEndpoints
     private const string RefundSegment = "refund";
 
     /// <summary>
+    /// The last path segment of the deactivation of a checkout.
+    /// </summary>
+    private const string DeactivateSegment = "deactivate";
+
+    /// <summary>
     /// Gets the path of the checkouts collection: create one with a POST.
     /// </summary>
     /// <param name="mode">The environment.</param>
@@ -62,5 +67,17 @@ internal static class CoinbaseCommerceEndpoints
     public static string Refund(CoinbaseCommerceMode mode, string checkoutId)
     {
         return $"{Checkout(mode, checkoutId)}/{RefundSegment}";
+    }
+
+    /// <summary>
+    /// Gets the path that deactivates one checkout.
+    /// </summary>
+    /// <param name="mode">The environment.</param>
+    /// <param name="checkoutId">The checkout id; escaped so it can never change the path.</param>
+    /// <returns>The path.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
+    public static string Deactivate(CoinbaseCommerceMode mode, string checkoutId)
+    {
+        return $"{Checkout(mode, checkoutId)}/{DeactivateSegment}";
     }
 }

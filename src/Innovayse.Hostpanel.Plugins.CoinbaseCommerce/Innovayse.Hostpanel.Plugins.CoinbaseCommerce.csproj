@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.CoinbaseCommerce</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.CoinbaseCommerce</RootNamespace>
-    <Version>1.0.1</Version>
-    <Description>Coinbase Commerce payment gateway plugin for Hostpanel: hosted crypto checkouts on the Coinbase Business Checkouts API, status reads and refunds.</Description>
+    <Version>1.1.0</Version>
+    <Description>Coinbase Commerce payment gateway plugin for Hostpanel: hosted crypto checkouts on the Coinbase Business Checkouts API (the successor of Coinbase Commerce), status reads, cancellation and refunds.</Description>
   </PropertyGroup>
 
   <ItemGroup>
