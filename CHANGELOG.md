@@ -6,6 +6,34 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-20
+
+A minor release; `minHostVersion` is unchanged and the SDK stays at 3.7.0.
+
+### Added
+
+- Cancel (`IPaymentCancelPlugin`): an open checkout is deactivated with `POST /api/v1/checkouts/{id}/deactivate`, so a
+  payer who still has its page open can no longer pay an invoice the host settled another way. The checkout is read
+  first. A deactivated, expired or failed checkout answers already cancelled without a call, a checkout that is being
+  paid or was paid answers not cancellable and is never touched, and a refused deactivation is read again before it is
+  believed. A checkout of the other environment is raised as a mode mismatch, as for a status read.
+- Test Connection (`IPluginStatus`): one signed `GET /api/v1/checkouts` in the mode of the plugin. A rejected key or an
+  outage is unavailable, a missing or malformed setting is unavailable without a call, and a currency the plugin cannot
+  price in is degraded.
+
+### Changed
+
+- The name, the description and the README say plainly that the plugin calls the Checkouts API of Coinbase Business,
+  the successor of the Commerce charges API, and that the older Commerce API is not used. The plugin id and the setting
+  keys are unchanged.
+- The README no longer says there is no cancel operation.
+
+### Tests
+
+- The cancel outcomes for every checkout status, the read again after a refusal, the mode mismatch, the answer for
+  another checkout and the id check; the status report for every health; the signed deactivate and key check calls and
+  their paths.
+
 ## [1.0.1]
 
 ### Changed

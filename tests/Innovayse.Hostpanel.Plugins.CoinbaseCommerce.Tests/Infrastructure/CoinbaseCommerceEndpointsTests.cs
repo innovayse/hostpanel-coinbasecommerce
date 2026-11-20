@@ -31,6 +31,19 @@ public sealed class CoinbaseCommerceEndpointsTests
     }
 
     /// <summary>
+    /// The deactivation of a checkout hangs below the checkout of the mode.
+    /// </summary>
+    [Fact]
+    public void Deactivate_HangsBelowTheCheckout()
+    {
+        Assert.Equal(
+            "/api/v1/checkouts/abc/deactivate", CoinbaseCommerceEndpoints.Deactivate(CoinbaseCommerceMode.Live, "abc"));
+        Assert.Equal(
+            "/sandbox/api/v1/checkouts/a%2Fb/deactivate",
+            CoinbaseCommerceEndpoints.Deactivate(CoinbaseCommerceMode.Sandbox, "a/b"));
+    }
+
+    /// <summary>
     /// An id that holds path characters is escaped and cannot change the path.
     /// </summary>
     [Fact]

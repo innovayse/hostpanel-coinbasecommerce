@@ -19,4 +19,14 @@ internal static class CoinbaseCommerceOperations
     /// Refunding a checkout.
     /// </summary>
     public const string RefundCheckout = "refund checkout";
+
+    /// <summary>
+    /// Deactivating a checkout, so it takes no payment any more.
+    /// </summary>
+    public const string DeactivateCheckout = "deactivate checkout";
+
+    /// <summary>
+    /// Asking for the checkouts, to see that the API key is accepted.
+    /// </summary>
+    public const string CheckApiKey = "check API key";
 }

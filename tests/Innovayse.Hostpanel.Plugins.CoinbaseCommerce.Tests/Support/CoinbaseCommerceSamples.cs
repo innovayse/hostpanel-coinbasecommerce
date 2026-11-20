@@ -72,6 +72,17 @@ internal static class CoinbaseCommerceSamples
     }
 
     /// <summary>
+    /// Gets the path that deactivates one checkout.
+    /// </summary>
+    /// <param name="id">The checkout id.</param>
+    /// <param name="sandbox"><see langword="true"/> for the sandbox, <see langword="false"/> for live.</param>
+    /// <returns>The path.</returns>
+    public static string DeactivatePath(string id = CheckoutId, bool sandbox = true)
+    {
+        return $"{CheckoutPath(id, sandbox)}/deactivate";
+    }
+
+    /// <summary>
     /// Gets the path that refunds one checkout.
     /// </summary>
     /// <param name="id">The checkout id.</param>

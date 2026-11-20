@@ -1,4 +1,6 @@
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
@@ -13,15 +15,17 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application;
 
 /// <summary>
 /// Coinbase Commerce payment gateway plugin. A payment is a checkout of the Coinbase Business Checkouts API, the
-/// successor of the Commerce charges API: the invoice amount in the invoice currency, a hosted payment page the payer
-/// completes in the crypto of their choice, and settlement to the merchant. The plugin reads the checkout when the host
-/// asks for the status and refunds it on request. It has no webhook: the SDK gives a callback no way to settle a
-/// payment, so settlement is the host's polling of <see cref="GetStatusAsync"/>, which always reads the state Coinbase
-/// holds. It does not implement <see cref="IPaymentCancelPlugin"/>: a checkout that nobody pays expires on its own side
-/// without a call. Configured from the admin Integrations page through the <c>integration:coinbasecommerce:*</c>
-/// settings.
+/// successor of the Commerce charges API (Coinbase Business is the name the vendor uses today): the invoice amount in
+/// the invoice currency, a hosted payment page the payer completes in the crypto of their choice, and settlement to the
+/// merchant. The plugin reads the checkout when the host asks for the status, refunds it on request and deactivates it
+/// when the host cancels the payment. It has no webhook: the SDK gives a callback no way to settle a payment, so
+/// settlement is the host's polling of <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads the
+/// state Coinbase holds. It implements <see cref="IPluginStatus"/>, so the admin's Test Connection makes a real
+/// authenticated call in the mode of the plugin. Configured from the admin Integrations page through the
+/// <c>integration:coinbasecommerce:*</c> settings.
 /// </summary>
-public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymentPlugin
+public sealed class CoinbaseCommercePaymentGateway
+    : PaymentGatewayBase, IPaymentPlugin, IPaymentCancelPlugin, IPluginStatus
 {
     /// <summary>
     /// The plugin id as declared in plugin.json.
@@ -260,6 +264,75 @@ public sealed class CoinbaseCommercePaymentGateway : PaymentGatewayBase, IPaymen
             refundKey,
             instruction.AlreadyRefundedMinor,
             ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Deactivates a checkout that is still open, so a payer who still has its page open can no longer pay an invoice
+    /// the host has settled another way. A checkout that is already deactivated, expired or failed answers
+    /// <see cref="PaymentCancelOutcome.AlreadyCancelled"/> without a call, and one that is being paid or was paid
+    /// answers <see cref="PaymentCancelOutcome.NotCancellable"/> and is never touched. Coinbase confirms only the
+    /// deactivation of an open checkout, so the checkout is read first and again when Coinbase refuses.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="gatewayOrderId"/> is not a checkout id Coinbase writes.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
+    /// <exception cref="CoinbaseCommerceRefusalException">
+    /// The checkout is unknown in the mode of the plugin but known in the other mode, the answer is for another
+    /// checkout, or the checkout is still open after Coinbase was asked to deactivate it.
+    /// </exception>
+    /// <exception cref="CoinbaseCommerceApiException">Coinbase failed a call or could not be reached.</exception>
+    public async Task<PaymentCancelResult> CancelPaymentAsync(string gatewayOrderId, CancellationToken ct)
+    {
+        RequireCheckoutId(gatewayOrderId);
+        var mode = _settings.Mode();
+        var cancellations = new CoinbaseCommerceCancellations(CreateClient(mode), ModeCheckFor(mode), _logger);
+        return await cancellations.CancelAsync(gatewayOrderId, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The check behind the admin's Test Connection button. It makes one authenticated call in the mode of the plugin,
+    /// so a rejected API key shows as unavailable and a working key shows the mode it was accepted in. A missing or
+    /// malformed setting is unavailable without a call, and a currency the plugin cannot price in makes the plugin
+    /// degraded, because the host offers it for no invoice. The detail never carries a key, a token or an answer.
+    /// </remarks>
+    public async Task<PluginStatusReport> GetStatusAsync(CancellationToken ct)
+    {
+        CoinbaseCommerceMode mode;
+        ICoinbaseCommerceApi client;
+        try
+        {
+            mode = _settings.Mode();
+            client = CreateClient(mode);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, ex.Message);
+        }
+
+        var modeName = CoinbaseCommerceModes.Name(mode);
+        var keyCheck = await client.CheckApiKeyAsync(ct);
+        if (keyCheck.Outcome == CoinbaseCommerceKeyCheckOutcome.Rejected)
+        {
+            return new PluginStatusReport(
+                PluginHealth.Unavailable, $"Coinbase rejected the API key for the {modeName} mode.");
+        }
+
+        if (keyCheck.Outcome == CoinbaseCommerceKeyCheckOutcome.NotAnswered)
+        {
+            return new PluginStatusReport(
+                PluginHealth.Unavailable, $"Coinbase could not be asked: {keyCheck.Detail}");
+        }
+
+        return ConfiguredCurrency() is null
+            ? new PluginStatusReport(
+                PluginHealth.Degraded,
+                $"Coinbase accepted the API key for the {modeName} mode, but the currency setting names a currency "
+                + "the plugin does not price checkouts in, so no invoice is offered Coinbase.")
+            : new PluginStatusReport(
+                PluginHealth.Healthy, $"Coinbase accepted the API key for the {modeName} mode.");
     }
 
     /// <summary>

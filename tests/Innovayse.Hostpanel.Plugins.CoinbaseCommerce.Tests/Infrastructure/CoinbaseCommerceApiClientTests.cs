@@ -59,6 +59,132 @@ public sealed class CoinbaseCommerceApiClientTests
     }
 
     /// <summary>
+    /// A deactivation is an empty POST to the deactivate path, signed for exactly that request, and answers the
+    /// checkout as Coinbase reports it afterwards.
+    /// </summary>
+    [Fact]
+    public async Task DeactivateCheckout_IsASignedEmptyPostAndAnswersTheCheckout()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Post,
+            CoinbaseCommerceSamples.DeactivatePath(),
+            HttpStatusCode.OK,
+            CoinbaseCommerceSamples.Checkout("DEACTIVATED"));
+
+        var checkout = await ClientOver(handler, new()).DeactivateCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(string.Empty, request.Body);
+        Assert.False(request.Headers.ContainsKey("X-Idempotency-Key"));
+        using var claims = CoinbaseCommerceTokens.Claims(CoinbaseCommerceTokens.FromHeader(request.Headers["Authorization"]));
+        Assert.Equal(
+            $"POST business.coinbase.com{CoinbaseCommerceSamples.DeactivatePath()}",
+            claims.RootElement.GetProperty("uri").GetString());
+        Assert.Equal("DEACTIVATED", checkout?.Status);
+    }
+
+    /// <summary>
+    /// A refused deactivation is the answer null, because Coinbase deactivates only an open checkout; a fault of the
+    /// server, a limit and an unreadable answer are not, and are raised.
+    /// </summary>
+    /// <param name="status">The status Coinbase answers.</param>
+    /// <param name="refusal"><see langword="true"/> when the answer is the null of a refusal.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, true)]
+    [InlineData(HttpStatusCode.Forbidden, true)]
+    [InlineData(HttpStatusCode.NotFound, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, false)]
+    [InlineData(HttpStatusCode.InternalServerError, false)]
+    public async Task DeactivateCheckout_FailureAnswer_IsNullOnlyForARefusal(HttpStatusCode status, bool refusal)
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Post, CoinbaseCommerceSamples.DeactivatePath(), status, CoinbaseCommerceSamples.Error());
+        var client = ClientOver(handler, new());
+
+        if (refusal)
+        {
+            Assert.Null(await client.DeactivateCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
+                () => client.DeactivateCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
+        }
+    }
+
+    /// <summary>
+    /// An answer to a deactivation that is not a checkout is unreadable and is raised.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task DeactivateCheckout_AnswerThatIsNotJson_IsUnreadable()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Post, CoinbaseCommerceSamples.DeactivatePath(), HttpStatusCode.OK, "<html>ok</html>");
+
+        var ex = await Assert.ThrowsAsync<CoinbaseCommerceApiException>(
+            () => ClientOver(handler, new()).DeactivateCheckoutAsync(CoinbaseCommerceSamples.CheckoutId, default));
+
+        Assert.Equal(CoinbaseCommerceFailureKind.Unreadable, ex.Kind);
+    }
+
+    /// <summary>
+    /// The key check is a signed GET of the checkouts collection without a query, and its answer is not read.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CheckApiKey_IsASignedGetOfTheCollectionWithoutAQuery()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, CoinbaseCommerceSamples.CheckoutsPath(), HttpStatusCode.OK, "<not json>");
+
+        await ClientOver(handler, new()).CheckApiKeyAsync(default);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(string.Empty, request.Query);
+        using var claims = CoinbaseCommerceTokens.Claims(CoinbaseCommerceTokens.FromHeader(request.Headers["Authorization"]));
+        Assert.Equal(
+            $"GET business.coinbase.com{CoinbaseCommerceSamples.CheckoutsPath()}",
+            claims.RootElement.GetProperty("uri").GetString());
+    }
+
+    /// <summary>
+    /// A key Coinbase rejects is reported as rejected, not raised.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CheckApiKey_RejectedKey_IsReportedAsRejected()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, CoinbaseCommerceSamples.CheckoutsPath(), HttpStatusCode.Unauthorized, CoinbaseCommerceSamples.Error());
+
+        var check = await ClientOver(handler, new()).CheckApiKeyAsync(default);
+
+        Assert.Equal(CoinbaseCommerceKeyCheckOutcome.Rejected, check.Outcome);
+        Assert.Null(check.Detail);
+    }
+
+    /// <summary>
+    /// A Coinbase that fails is reported as not answered, with a detail that names no answer text.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CheckApiKey_ServerFailure_IsReportedAsNotAnswered()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, CoinbaseCommerceSamples.CheckoutsPath(), HttpStatusCode.InternalServerError, CoinbaseCommerceSamples.Error());
+
+        var check = await ClientOver(handler, new()).CheckApiKeyAsync(default);
+
+        Assert.Equal(CoinbaseCommerceKeyCheckOutcome.NotAnswered, check.Outcome);
+        Assert.Contains("HTTP 500", check.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A read is sent to the API host with a signed token as a bearer credential and no idempotency key.
     /// </summary>
     [Fact]
