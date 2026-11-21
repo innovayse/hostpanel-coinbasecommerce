@@ -63,7 +63,7 @@ public sealed class CoinbaseCommerceCurrenciesTests
             {
                 for (var third = 'A'; third <= 'Z'; third++)
                 {
-                    var currency = CoinbaseCommerceCurrencies.FromAlpha(new string([first, second, third]));
+                    var currency = CoinbaseCommerceCurrencies.FromAlpha($"{first}{second}{third}");
                     if (currency is not null)
                     {
                         found.Add(currency);

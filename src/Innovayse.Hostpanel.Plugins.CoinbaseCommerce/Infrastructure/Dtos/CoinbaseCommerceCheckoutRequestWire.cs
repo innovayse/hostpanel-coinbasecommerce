@@ -17,8 +17,8 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Dtos;
 /// <param name="SuccessRedirectUrl">The address the payer returns to after paying.</param>
 /// <param name="FailRedirectUrl">The address the payer returns to after a failure.</param>
 /// <param name="ExpiresAt">
-/// When the checkout stops taking payment, as an RFC 3339 time in UTC ending in <c>Z</c>, or <see langword="null"/> to leave it out so Coinbase applies its
-/// own default.
+/// When the checkout stops taking payment, as an RFC 3339 time in UTC ending in <c>Z</c>, or
+/// <see langword="null"/> to leave it out so Coinbase applies its own default.
 /// </param>
 internal sealed record CoinbaseCommerceCheckoutRequestWire(
     [property: JsonPropertyName("amount")] string Amount,

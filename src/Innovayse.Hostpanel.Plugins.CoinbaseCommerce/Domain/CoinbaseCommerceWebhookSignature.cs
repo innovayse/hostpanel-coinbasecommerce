@@ -67,13 +67,13 @@ internal static class CoinbaseCommerceWebhookSignature
             return false;
         }
 
-        var received = new byte[SHA256.HashSizeInBytes];
-        if (digestText.Length != DigestHexLength
-            || !Convert.TryFromHexString(digestText, received, out var written)
-            || written != received.Length)
+        // Convert.TryFromHexString exists only from .NET 9 and the plugin targets net8.0, so the text is checked first.
+        if (digestText.Length != DigestHexLength || !digestText.All(Uri.IsHexDigit))
         {
             return false;
         }
+
+        var received = Convert.FromHexString(digestText);
 
         var prefix = Encoding.UTF8.GetBytes(timestampText + ".");
         var signed = new byte[prefix.Length + body.Length];
