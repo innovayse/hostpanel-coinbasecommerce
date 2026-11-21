@@ -64,19 +64,25 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest declares no routes and no capabilities, and the gateway implements no endpoint interface: the SDK
-    /// gives a callback no way to settle a payment, so settlement is the host's polling of the status.
+    /// The manifest declares the endpoints capability and exactly one route, the public webhook the gateway answers
+    /// through <see cref="IPluginEndpoints"/>: a post that needs no permission, is not streamed and is the route the
+    /// handler answers.
     /// </summary>
     [Fact]
-    public void Manifest_DeclaresNoRoutesAndNoCapabilities()
+    public void Manifest_DeclaresTheWebhookRouteAndTheEndpointsCapability()
     {
         var manifest = Load();
 
-        Assert.Empty(manifest.Capabilities);
-        Assert.Empty(manifest.Api.Callbacks);
+        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
+        var route = Assert.Single(manifest.Api.Callbacks);
+        Assert.Equal(PluginRouteMethod.Post, route.Method);
+        Assert.Equal(CoinbaseCommerceWebhooks.Route, route.Path);
+        Assert.Null(route.Permission);
+        Assert.False(route.Streaming);
+        Assert.Empty(manifest.Api.CallbackProblems());
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
-        Assert.False(typeof(IPluginEndpoints).IsAssignableFrom(typeof(CoinbaseCommercePaymentGateway)));
+        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(CoinbaseCommercePaymentGateway)));
     }
 
     /// <summary>
@@ -130,8 +136,8 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The settings are typed: the private key is a secret, the key name is text, the mode and the currency are
-    /// selects, and all four are required.
+    /// The settings are typed: the private key and the webhook secret are secrets, the key name is text, the mode and
+    /// the currency are selects. The first four are required and the webhook secret is optional.
     /// </summary>
     [Fact]
     public void Manifest_DeclaresTypedSettings()
@@ -141,7 +147,11 @@ public sealed class PluginManifestTests
         Assert.Equal(PluginSettingType.Secret, settings[CoinbaseCommerceConfigKeys.ApiKeySecret].Type);
         Assert.Equal(PluginSettingType.Text, settings[CoinbaseCommerceConfigKeys.ApiKeyName].Type);
         Assert.Equal(PluginSettingType.Select, settings[CoinbaseCommerceConfigKeys.Currency].Type);
-        Assert.All(settings.Values, setting => Assert.True(setting.Required));
+        Assert.Equal(PluginSettingType.Secret, settings[CoinbaseCommerceConfigKeys.WebhookSecret].Type);
+        Assert.All(
+            settings.Values.Where(setting => setting.Key != CoinbaseCommerceConfigKeys.WebhookSecret),
+            setting => Assert.True(setting.Required));
+        Assert.False(settings[CoinbaseCommerceConfigKeys.WebhookSecret].Required);
 
         var mode = settings[CoinbaseCommerceConfigKeys.Mode];
         Assert.Equal(PluginSettingType.Select, mode.Type);
@@ -181,6 +191,7 @@ public sealed class PluginManifestTests
             CoinbaseCommerceConfigKeys.ApiKeyName,
             CoinbaseCommerceConfigKeys.ApiKeySecret,
             CoinbaseCommerceConfigKeys.Currency,
+            CoinbaseCommerceConfigKeys.WebhookSecret,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);

@@ -104,13 +104,21 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
     private readonly PluginHttp _pluginHttp;
 
     /// <summary>
+    /// The clock the timeout of a call runs on, and the one that tells whether an invoice due date is still ahead.
+    /// </summary>
+    private readonly TimeProvider _time;
+
+    /// <summary>
     /// Initializes the client.
     /// </summary>
     /// <param name="http">HTTP client used for every call.</param>
     /// <param name="mode">The environment the calls go to.</param>
     /// <param name="signer">Signs the token of every call.</param>
     /// <param name="logger">Structured logger.</param>
-    /// <param name="time">The clock the timeout of a call runs on, handed to <see cref="PluginHttp"/>.</param>
+    /// <param name="time">
+    /// The clock the timeout of a call runs on, handed to <see cref="PluginHttp"/>, and the clock an expiry is
+    /// compared with.
+    /// </param>
     public CoinbaseCommerceApiClient(
         HttpClient http,
         CoinbaseCommerceMode mode,
@@ -123,6 +131,7 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
         _signer = signer;
         _logger = logger;
         _pluginHttp = new PluginHttp(time);
+        _time = time;
     }
 
     /// <inheritdoc/>
@@ -133,7 +142,8 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
         string idempotencyKey,
         CancellationToken ct)
     {
-        var body = JsonSerializer.Serialize(CoinbaseCommerceCheckoutRequestWire.For(instruction, currency));
+        var body = JsonSerializer.Serialize(
+            CoinbaseCommerceCheckoutRequestWire.For(instruction, currency, _time.GetUtcNow()));
         var operation = CoinbaseCommerceOperations.CreateCheckout;
         var path = CoinbaseCommerceEndpoints.Checkouts(_mode);
         var text = await SendAsync(HttpMethod.Post, path, operation, body, idempotencyKey, ct);

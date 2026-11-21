@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
@@ -15,13 +16,19 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Infrastructure.Dtos;
 /// <param name="Metadata">The metadata that ties the checkout to the order.</param>
 /// <param name="SuccessRedirectUrl">The address the payer returns to after paying.</param>
 /// <param name="FailRedirectUrl">The address the payer returns to after a failure.</param>
+/// <param name="ExpiresAt">
+/// When the checkout stops taking payment, as an RFC 3339 time in UTC ending in <c>Z</c>, or
+/// <see langword="null"/> to leave it out so Coinbase applies its own default.
+/// </param>
 internal sealed record CoinbaseCommerceCheckoutRequestWire(
     [property: JsonPropertyName("amount")] string Amount,
     [property: JsonPropertyName("currency")] string Currency,
     [property: JsonPropertyName("description")] string Description,
     [property: JsonPropertyName("metadata")] CoinbaseCommerceCheckoutMetadataWire Metadata,
     [property: JsonPropertyName("successRedirectUrl")] string SuccessRedirectUrl,
-    [property: JsonPropertyName("failRedirectUrl")] string FailRedirectUrl)
+    [property: JsonPropertyName("failRedirectUrl")] string FailRedirectUrl,
+    [property: JsonPropertyName("expiresAt")]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpiresAt)
 {
     /// <summary>
     /// The longest description Coinbase takes, in characters.
@@ -29,14 +36,25 @@ internal sealed record CoinbaseCommerceCheckoutRequestWire(
     private const int MaxDescriptionLength = 500;
 
     /// <summary>
+    /// The format of an expiry: RFC 3339 in UTC, which Coinbase asks for, written here once because the serializer writes
+    /// a <see cref="DateTimeOffset"/> with an offset such as <c>+00:00</c> and not with <c>Z</c>.
+    /// </summary>
+    private const string ExpiryFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+
+    /// <summary>
     /// Builds the request of a payment from the host's instruction.
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
-    /// <returns>The request body.</returns>
+    /// <param name="now">The current time, which decides whether the invoice due date can still be an expiry.</param>
+    /// <returns>
+    /// The request body. The checkout expires at the invoice due date when that date is still ahead, because Coinbase
+    /// refuses an expiry that is not in the future; otherwise no expiry is sent and Coinbase applies its own default.
+    /// </returns>
     public static CoinbaseCommerceCheckoutRequestWire For(
         PaymentInstruction instruction,
-        CoinbaseCommerceCurrency currency)
+        CoinbaseCommerceCurrency currency,
+        DateTimeOffset now)
     {
         var description = string.IsNullOrWhiteSpace(instruction.Description)
             ? instruction.OrderNumber
@@ -47,7 +65,10 @@ internal sealed record CoinbaseCommerceCheckoutRequestWire(
             Truncate(description),
             new CoinbaseCommerceCheckoutMetadataWire(instruction.OrderNumber),
             instruction.ReturnUrl,
-            instruction.ReturnUrl);
+            instruction.ReturnUrl,
+            instruction.DueAt is { } dueAt && dueAt > now
+                ? dueAt.UtcDateTime.ToString(ExpiryFormat, CultureInfo.InvariantCulture)
+                : null);
     }
 
     /// <summary>
