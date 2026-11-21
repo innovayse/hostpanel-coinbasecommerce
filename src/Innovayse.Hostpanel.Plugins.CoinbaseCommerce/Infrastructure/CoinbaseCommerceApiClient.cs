@@ -168,7 +168,7 @@ internal sealed class CoinbaseCommerceApiClient : ICoinbaseCommerceApi
         CancellationToken ct)
     {
         var wire = new CoinbaseCommerceRefundRequestWire(
-            CoinbaseCommerceAmounts.ToText(amountMinor, currency),
+            PluginMoney.ToDecimalText(amountMinor, currency.Alpha),
             currency.Alpha,
             reason);
         var operation = CoinbaseCommerceOperations.RefundCheckout;

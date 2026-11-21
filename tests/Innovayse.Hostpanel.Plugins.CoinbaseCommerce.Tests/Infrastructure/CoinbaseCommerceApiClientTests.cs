@@ -494,7 +494,7 @@ public sealed class CoinbaseCommerceApiClientTests
             CoinbaseCommerceSamples.Checkout("ACTIVE"));
         var instruction = CoinbaseCommerceSamples.Instruction with { AmountMinor = 3000 };
 
-        await ClientOver(handler, new()).CreateCheckoutAsync(instruction, new("JPY", "392", 0), "key", default);
+        await ClientOver(handler, new()).CreateCheckoutAsync(instruction, new("JPY", "392"), "key", default);
 
         using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
         Assert.Equal("3000", body.RootElement.GetProperty("amount").GetString());

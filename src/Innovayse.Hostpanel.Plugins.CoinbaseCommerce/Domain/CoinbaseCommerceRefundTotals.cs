@@ -32,7 +32,7 @@ internal static class CoinbaseCommerceRefundTotals
             }
 
             if (!string.Equals(refund.FiatCurrency, currency.Alpha, StringComparison.Ordinal)
-                || !CoinbaseCommerceAmounts.TryParseMinor(refund.FiatAmount, currency, out var amountMinor)
+                || !currency.TryReadMinor(refund.FiatAmount, out var amountMinor)
                 || amountMinor > long.MaxValue - total)
             {
                 totalMinor = 0;

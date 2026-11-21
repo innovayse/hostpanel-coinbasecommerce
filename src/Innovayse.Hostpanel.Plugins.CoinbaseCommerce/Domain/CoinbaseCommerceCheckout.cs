@@ -31,7 +31,7 @@ internal sealed record CoinbaseCommerceCheckout(
     {
         if (string.Equals(FiatCurrency, currency.Alpha, StringComparison.Ordinal))
         {
-            return CoinbaseCommerceAmounts.TryParseMinor(FiatAmount, currency, out amountMinor);
+            return currency.TryReadMinor(FiatAmount, out amountMinor);
         }
 
         amountMinor = 0;
