@@ -86,7 +86,7 @@ public sealed class CoinbaseCommerceRefundTotalsTests
     [Fact]
     public void TrySum_ATotalThatOverflows_IsUnknown()
     {
-        var wholeUnit = new CoinbaseCommerceCurrency("JPY", "392", 0);
+        var wholeUnit = new CoinbaseCommerceCurrency("JPY", "392");
         var refunds = Enumerable.Repeat(RefundOf("COMPLETED", "999999999999999", "JPY"), 9224).ToList();
 
         Assert.False(CoinbaseCommerceRefundTotals.TrySum(refunds, wholeUnit, out _));

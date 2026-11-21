@@ -1,3 +1,4 @@
+using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 
 namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests.Domain;
@@ -25,7 +26,7 @@ public sealed class CoinbaseCommerceCurrenciesTests
 
         Assert.NotNull(currency);
         Assert.Equal(numeric, currency.Numeric);
-        Assert.Equal(exponent, currency.Exponent);
+        Assert.Equal(exponent, PluginMoney.GetMinorUnitDigits(currency.Alpha));
     }
 
     /// <summary>
@@ -46,5 +47,35 @@ public sealed class CoinbaseCommerceCurrenciesTests
     public void FromAlpha_ACodeThatIsNotListed_AnswersNull(string? alpha)
     {
         Assert.Null(CoinbaseCommerceCurrencies.FromAlpha(alpha));
+    }
+
+    /// <summary>
+    /// Every listed currency is one the SDK knows by both of its codes, with at most the two decimals the Checkouts API
+    /// takes.
+    /// </summary>
+    [Fact]
+    public void Supported_Currencies_AreKnownToTheSdkWithAtMostTwoDecimals()
+    {
+        var found = new List<CoinbaseCommerceCurrency>();
+        for (var first = 'A'; first <= 'Z'; first++)
+        {
+            for (var second = 'A'; second <= 'Z'; second++)
+            {
+                for (var third = 'A'; third <= 'Z'; third++)
+                {
+                    var currency = CoinbaseCommerceCurrencies.FromAlpha(new string([first, second, third]));
+                    if (currency is not null)
+                    {
+                        found.Add(currency);
+                    }
+                }
+            }
+        }
+
+        Assert.NotEmpty(found);
+        Assert.All(found, c => Assert.InRange(PluginMoney.GetMinorUnitDigits(c.Alpha), 0, 2));
+        Assert.All(
+            found,
+            c => Assert.Equal(PluginMoney.GetMinorUnitDigits(c.Alpha), PluginMoney.GetMinorUnitDigits(c.Numeric)));
     }
 }

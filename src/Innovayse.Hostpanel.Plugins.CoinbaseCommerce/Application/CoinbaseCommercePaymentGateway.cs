@@ -211,19 +211,6 @@ public sealed class CoinbaseCommercePaymentGateway
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Refused: a refund without a host refund id cannot be repeated safely, so the returned task is faulted with a
-    /// <see cref="NotSupportedException"/> before any call is made. The host calls
-    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/> instead.
-    /// </remarks>
-    /// <returns>A task that is always faulted with a <see cref="NotSupportedException"/>.</returns>
-    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
-    {
-        return Task.FromException<string>(new NotSupportedException(
-            "A Coinbase Commerce refund needs the host's refund id, so a retry cannot refund twice."));
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
     /// The host's <see cref="RefundInstruction.RefundId"/> becomes the idempotency key and, inside the reason, the mark
     /// of the refund. A retry first looks the mark up among the refunds of the checkout and answers the id of the
     /// refund found, so it never refunds twice even after Coinbase has forgotten the key. When the total refunded

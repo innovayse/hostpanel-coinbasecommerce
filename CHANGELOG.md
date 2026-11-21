@@ -6,6 +6,17 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-21
+
+A minor release; `minHostVersion` is now 0.8.0 and the SDK moves from 3.7.0 to 3.11.0.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.11.0.
+- `minHostVersion` is now 0.8.0, the first host release that ships `Hostpanel.Sdk` 3.11.0. The plugin uses `PluginMoney` from the SDK, and it no longer overrides the old `RefundAsync(string, long, CancellationToken)`, which only the SDK 3.11.0 gives a default body. On a host with an older SDK that member is abstract, so the plugin would fail to load.
+- Checkout and refund amounts are written and read with `PluginMoney` of the SDK. The plugin's own amount conversion and the minor unit digits of its currency list are removed, so the digits of a currency now come from the SDK. The currency list stays, because it is the list offered in the manifest, and it keeps the numeric code the host sends. An amount text with extra fraction digits that are all zero, such as `5.000`, now reads as the same amount.
+- The old `RefundAsync(string, long, CancellationToken)` override is removed, because it only refused. The SDK now gives that overload a default body that refuses too. `RefundAsync(RefundInstruction, CancellationToken)` is unchanged.
+
 ## [1.1.0] - 2026-11-20
 
 A minor release; `minHostVersion` is unchanged and the SDK stays at 3.7.0.

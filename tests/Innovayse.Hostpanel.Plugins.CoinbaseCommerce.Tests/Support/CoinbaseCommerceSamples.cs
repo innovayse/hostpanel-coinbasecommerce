@@ -38,7 +38,7 @@ internal static class CoinbaseCommerceSamples
     /// <summary>
     /// The currency the payments and the requests of the tests are made in.
     /// </summary>
-    public static readonly CoinbaseCommerceCurrency Euro = new("EUR", "978", 2);
+    public static readonly CoinbaseCommerceCurrency Euro = new("EUR", "978");
 
     /// <summary>
     /// The payment every test starts unless it needs another: 25.00 euros, in the currency of the harness.

@@ -507,16 +507,17 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
-    /// The overload without the host's refund id cannot be repeated safely, so its task is faulted at once,
-    /// before any call is made.
+    /// The overload without the host's refund id is the default of the SDK, which refuses it because a retry of it
+    /// could refund twice, and nothing is sent.
     /// </summary>
     [Fact]
     public async Task Refund_WithoutTheHostsRefundId_IsNotSupported()
     {
         var harness = new GatewayHarness();
+        IPaymentPlugin plugin = harness.Gateway;
 
         await Assert.ThrowsAsync<NotSupportedException>(
-            () => harness.Gateway.RefundAsync(CoinbaseCommerceSamples.CheckoutId, 500, default));
+            () => plugin.RefundAsync(CoinbaseCommerceSamples.CheckoutId, 500, default));
 
         Assert.Empty(harness.Handler.Requests);
     }

@@ -8,52 +8,42 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Domain;
 internal static class CoinbaseCommerceCurrencies
 {
     /// <summary>
-    /// The decimals of a currency with a cent.
-    /// </summary>
-    private const int CentExponent = 2;
-
-    /// <summary>
-    /// The decimals of a currency with no minor unit.
-    /// </summary>
-    private const int WholeUnitExponent = 0;
-
-    /// <summary>
     /// The currencies offered.
     /// </summary>
     private static readonly CoinbaseCommerceCurrency[] Supported =
     [
-        new("AED", "784", CentExponent),
-        new("AUD", "036", CentExponent),
-        new("BGN", "975", CentExponent),
-        new("BRL", "986", CentExponent),
-        new("CAD", "124", CentExponent),
-        new("CHF", "756", CentExponent),
-        new("CNY", "156", CentExponent),
-        new("CZK", "203", CentExponent),
-        new("DKK", "208", CentExponent),
-        new("EUR", "978", CentExponent),
-        new("GBP", "826", CentExponent),
-        new("HKD", "344", CentExponent),
-        new("HUF", "348", CentExponent),
-        new("ILS", "376", CentExponent),
-        new("INR", "356", CentExponent),
-        new("JPY", "392", WholeUnitExponent),
-        new("KRW", "410", WholeUnitExponent),
-        new("MXN", "484", CentExponent),
-        new("MYR", "458", CentExponent),
-        new("NOK", "578", CentExponent),
-        new("NZD", "554", CentExponent),
-        new("PHP", "608", CentExponent),
-        new("PLN", "985", CentExponent),
-        new("QAR", "634", CentExponent),
-        new("RON", "946", CentExponent),
-        new("SAR", "682", CentExponent),
-        new("SEK", "752", CentExponent),
-        new("SGD", "702", CentExponent),
-        new("THB", "764", CentExponent),
-        new("TRY", "949", CentExponent),
-        new("USD", "840", CentExponent),
-        new("ZAR", "710", CentExponent),
+        new("AED", "784"),
+        new("AUD", "036"),
+        new("BGN", "975"),
+        new("BRL", "986"),
+        new("CAD", "124"),
+        new("CHF", "756"),
+        new("CNY", "156"),
+        new("CZK", "203"),
+        new("DKK", "208"),
+        new("EUR", "978"),
+        new("GBP", "826"),
+        new("HKD", "344"),
+        new("HUF", "348"),
+        new("ILS", "376"),
+        new("INR", "356"),
+        new("JPY", "392"),
+        new("KRW", "410"),
+        new("MXN", "484"),
+        new("MYR", "458"),
+        new("NOK", "578"),
+        new("NZD", "554"),
+        new("PHP", "608"),
+        new("PLN", "985"),
+        new("QAR", "634"),
+        new("RON", "946"),
+        new("SAR", "682"),
+        new("SEK", "752"),
+        new("SGD", "702"),
+        new("THB", "764"),
+        new("TRY", "949"),
+        new("USD", "840"),
+        new("ZAR", "710"),
     ];
 
     /// <summary>

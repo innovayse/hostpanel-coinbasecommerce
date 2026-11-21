@@ -34,7 +34,6 @@ internal sealed record CoinbaseCommerceCheckoutRequestWire(
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
     /// <returns>The request body.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The amount of the instruction is negative.</exception>
     public static CoinbaseCommerceCheckoutRequestWire For(
         PaymentInstruction instruction,
         CoinbaseCommerceCurrency currency)
@@ -43,7 +42,7 @@ internal sealed record CoinbaseCommerceCheckoutRequestWire(
             ? instruction.OrderNumber
             : instruction.Description;
         return new CoinbaseCommerceCheckoutRequestWire(
-            CoinbaseCommerceAmounts.ToText(instruction.AmountMinor, currency),
+            PluginMoney.ToDecimalText(instruction.AmountMinor, currency.Alpha),
             currency.Alpha,
             Truncate(description),
             new CoinbaseCommerceCheckoutMetadataWire(instruction.OrderNumber),
