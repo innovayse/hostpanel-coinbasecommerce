@@ -1,4 +1,5 @@
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
@@ -18,14 +19,16 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Application;
 /// successor of the Commerce charges API (Coinbase Business is the name the vendor uses today): the invoice amount in
 /// the invoice currency, a hosted payment page the payer completes in the crypto of their choice, and settlement to the
 /// merchant. The plugin reads the checkout when the host asks for the status, refunds it on request and deactivates it
-/// when the host cancels the payment. It has no webhook: the SDK gives a callback no way to settle a payment, so
-/// settlement is the host's polling of <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads the
-/// state Coinbase holds. It implements <see cref="IPluginStatus"/>, so the admin's Test Connection makes a real
-/// authenticated call in the mode of the plugin. Configured from the admin Integrations page through the
+/// when the host cancels the payment. Payments settle only through
+/// <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads the state Coinbase holds. The host
+/// polls it, and the optional webhook of a Coinbase subscription (<see cref="IPluginEndpoints"/>) only asks the host to
+/// poll sooner: a verified webhook never marks anything paid. It implements <see cref="IPluginStatus"/>, so the
+/// admin's Test Connection makes a real authenticated call in the mode of the plugin. Configured from the admin
+/// Integrations page through the
 /// <c>integration:coinbasecommerce:*</c> settings.
 /// </summary>
 public sealed class CoinbaseCommercePaymentGateway
-    : PaymentGatewayBase, IPaymentPlugin, IPaymentCancelPlugin, IPluginStatus
+    : PaymentGatewayBase, IPaymentPlugin, IPaymentCancelPlugin, IPluginEndpoints, IPluginStatus
 {
     /// <summary>
     /// The plugin id as declared in plugin.json.
@@ -276,6 +279,17 @@ public sealed class CoinbaseCommercePaymentGateway
         var mode = _settings.Mode();
         var cancellations = new CoinbaseCommerceCancellations(CreateClient(mode), ModeCheckFor(mode), _logger);
         return await cancellations.CancelAsync(gatewayOrderId, ct);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Only the webhook declared in <c>plugin.json</c> is answered, see <see cref="CoinbaseCommerceWebhooks"/>. The
+    /// webhook never marks anything paid: it only asks the host to read the checkout now, when the host offers that.
+    /// </remarks>
+    public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    {
+        var webhooks = new CoinbaseCommerceWebhooks(_logger, _time);
+        return await webhooks.HandleAsync(call, _settings.WebhookSecret(), ct);
     }
 
     /// <inheritdoc/>

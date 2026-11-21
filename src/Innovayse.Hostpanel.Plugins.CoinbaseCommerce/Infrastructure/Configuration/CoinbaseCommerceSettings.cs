@@ -75,6 +75,15 @@ internal sealed class CoinbaseCommerceSettings
     }
 
     /// <summary>
+    /// Reads the <c>webhook_secret</c> setting.
+    /// </summary>
+    /// <returns>The secret, or <see langword="null"/> when none is saved, which refuses every webhook.</returns>
+    public string? WebhookSecret()
+    {
+        return Optional(CoinbaseCommerceConfigKeys.WebhookSecret);
+    }
+
+    /// <summary>
     /// Builds the signer of the tokens from the API key name and its private key, both checked.
     /// </summary>
     /// <param name="time">The clock the validity of a token is counted on.</param>

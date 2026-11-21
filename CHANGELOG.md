@@ -6,6 +6,19 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-21
+
+A minor release; `minHostVersion` stays 0.8.0 and the SDK stays at 3.11.0.
+
+### Added
+
+- An optional webhook. The plugin declares the `endpoints` capability and one public callback route, `POST /webhook`, and a new optional secret setting `webhook_secret` (in English, Russian and Armenian). A request is acted on only when its `X-Webhook-Signature` header carries a timestamp within five minutes and a `v0` digest that is the HMAC SHA-256 of the timestamp, a period and the raw body keyed with the secret, compared in constant time. A verified event only asks the host to read the checkout (`IPluginHostPaymentApi.RequestOrderReadAsync`); it never marks anything paid, and a host without that call keeps polling. A webhook without a saved secret, with a bad or old signature, or with a body over 64 KiB is refused and logs nothing but the fact. A subscription is created at Coinbase, so the plugin sends no callback address to Coinbase.
+- The checkout now expires when the invoice falls due. A due date that is still ahead is sent as `expiresAt` in UTC, and a missing or past due date sends none, so Coinbase keeps its default of 24 hours.
+
+### Changed
+
+- The README no longer says the plugin has no webhook, and records which SDK 3.11.0 additions the plugin uses and why the others do not apply to this vendor.
+
 ## [1.2.0] - 2026-11-21
 
 A minor release; `minHostVersion` is now 0.8.0 and the SDK moves from 3.7.0 to 3.11.0.
