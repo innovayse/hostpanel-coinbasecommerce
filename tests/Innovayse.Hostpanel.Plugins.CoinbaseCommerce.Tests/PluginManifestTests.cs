@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
@@ -19,14 +18,9 @@ namespace Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests;
 public sealed class PluginManifestTests
 {
     /// <summary>
-    /// The SVG namespace every plugin icon is in.
+    /// The smallest side of the plugin icon the listing accepts, in pixels.
     /// </summary>
-    private const string SvgNamespace = "http://www.w3.org/2000/svg";
-
-    /// <summary>
-    /// The XML namespace of namespace declarations, whose values may name addresses.
-    /// </summary>
-    private const string XmlnsNamespace = "http://www.w3.org/2000/xmlns/";
+    private const int MinIconSide = 32;
 
     /// <summary>
     /// Reads the manifest the way the SDK types describe it: camelCase names, enum names in any case.
@@ -286,63 +280,43 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest names an icon inside the package, a hex colour for the fallback block, and the icon file ships and
-    /// is a plain SVG: an <c>svg</c> root, no script, no event handler and no reference outside the document.
+    /// The manifest names an icon inside the package and a hex colour for the fallback block, and the icon file ships
+    /// and is the official Coinbase app icon as a PNG, square and at least <see cref="MinIconSide"/> pixels on a side,
+    /// so it stays readable at small sizes and on dark backgrounds.
     /// </summary>
     [Fact]
-    public void Manifest_IconIsAPlainSvgInsideThePackage()
+    public void Manifest_IconIsTheOfficialSquareAppIconAsAPng()
     {
         using var manifest = JsonDocument.Parse(File.ReadAllText(RepositoryFiles.BuiltManifestPath()));
         var icon = manifest.RootElement.GetProperty("icon").GetString() ?? string.Empty;
 
-        Assert.Equal("assets/icon.svg", icon);
+        Assert.Equal("assets/icon.png", icon);
         Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString() ?? string.Empty);
 
         var path = Path.Combine(AppContext.BaseDirectory, icon);
         Assert.True(File.Exists(path), "The icon named by plugin.json must ship beside the manifest.");
 
-        // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = XDocument.Load(path).Root ?? throw new InvalidOperationException("The icon has no root.");
-        Assert.Equal("svg", root.Name.LocalName);
-        Assert.Equal(SvgNamespace, root.Name.NamespaceName);
-
-        var forbidden = new[]
-        {
-            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
-        };
-        foreach (var element in root.DescendantsAndSelf())
-        {
-            Assert.DoesNotContain(element.Name.LocalName, forbidden);
-            foreach (var attribute in element.Attributes())
-            {
-                AssertAttributeIsInert(attribute);
-            }
-        }
+        var size = PngHeader.ReadSize(File.ReadAllBytes(path));
+        Assert.NotNull(size);
+        Assert.Equal(size.Value.Width, size.Value.Height);
+        Assert.True(size.Value.Width >= MinIconSide, "The icon must be at least " + MinIconSide + " pixels wide.");
     }
 
     /// <summary>
-    /// Asserts that an attribute of the icon is no event handler, link or address.
+    /// The PNG reader takes the size from a signed image header and refuses a file that is not a PNG, so the icon
+    /// test above cannot pass on the wrong kind of file.
     /// </summary>
-    /// <param name="attribute">The attribute.</param>
-    private static void AssertAttributeIsInert(XAttribute attribute)
+    [Fact]
+    public void PngHeader_ReadsASignedHeaderAndRefusesAnythingElse()
     {
-        var name = attribute.Name.LocalName;
-        Assert.False(
-            name.StartsWith("on", StringComparison.OrdinalIgnoreCase),
-            $"Event handler {name} is not allowed.");
-        if (name.Equals("href", StringComparison.OrdinalIgnoreCase))
-        {
-            Assert.StartsWith("#", attribute.Value, StringComparison.Ordinal);
-        }
+        var png = new byte[24];
+        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }.CopyTo(png, 0);
+        "IHDR"u8.CopyTo(png.AsSpan(12));
+        png[19] = 192;
+        png[23] = 96;
 
-        if (name == "xmlns" || attribute.Name.NamespaceName == XmlnsNamespace)
-        {
-            return;
-        }
-
-        foreach (var scheme in new[] { "javascript:", "http:", "https:", "data:" })
-        {
-            Assert.DoesNotContain(scheme, attribute.Value, StringComparison.OrdinalIgnoreCase);
-        }
+        Assert.Equal((192, 96), PngHeader.ReadSize(png));
+        Assert.Null(PngHeader.ReadSize(new byte[24]));
+        Assert.Null(PngHeader.ReadSize([1, 2, 3]));
     }
 }

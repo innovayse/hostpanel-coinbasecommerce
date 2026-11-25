@@ -57,7 +57,7 @@ jobs:
           cp "$PROJECT_DIR/plugin.json" dist/coinbasecommerce/
           cp CHANGELOG.md dist/coinbasecommerce/
           mkdir -p dist/coinbasecommerce/assets
-          cp "$PROJECT_DIR/assets/icon.svg" dist/coinbasecommerce/assets/
+          cp "$PROJECT_DIR/assets/icon.png" dist/coinbasecommerce/assets/
           mkdir -p dist/coinbasecommerce/screenshots
           cp screenshots/*.webp dist/coinbasecommerce/screenshots/
           count=$(find dist/coinbasecommerce -type f | wc -l)
