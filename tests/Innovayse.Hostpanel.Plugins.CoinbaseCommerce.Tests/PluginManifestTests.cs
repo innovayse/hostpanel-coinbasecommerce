@@ -42,6 +42,16 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
+    /// The manifest asks for 0.10.0, the first host that ships the SDK the plugin is built on, so the marketplace
+    /// accepts the package and an older host is not offered it.
+    /// </summary>
+    [Fact]
+    public void Manifest_AsksForTheFirstHostThatShipsTheSdk()
+    {
+        Assert.Equal("0.10.0", Load().MinHostVersion);
+    }
+
+    /// <summary>
     /// The manifest declares version 2, a payment plugin, and the id the code reads its settings under.
     /// </summary>
     [Fact]
