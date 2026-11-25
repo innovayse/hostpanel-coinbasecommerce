@@ -157,7 +157,7 @@ The cover and three screenshots are in `screenshots/` and ship in the package, e
 
 ## Brand assets
 
-The plugin icon, the cover and the screenshots show the official Coinbase wordmark, taken unaltered from the logo download of the Coinbase press page, https://www.coinbase.com/en-gb/press (the file `Coinbase_Wordmark.svg` in `coinbase_logos.zip`, linked from the "Brand assets" section). The icon is that file exactly as downloaded, with only `role="img"` and a `<title>` added; the cover and the screenshots embed the same paths and style unchanged and only scale them. The Coinbase name and wordmark belong to their owner and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
+The plugin icon is the official square Coinbase app icon (512 by 512 pixels, unaltered), so it stays readable at small sizes and on dark backgrounds. The cover and the screenshots show the official Coinbase wordmark, taken unaltered from the logo download of the Coinbase press page, https://www.coinbase.com/en-gb/press (the file `Coinbase_Wordmark.svg` in `coinbase_logos.zip`, linked from the "Brand assets" section). The cover and the screenshots embed the paths and style of that file unchanged and only scale them. The Coinbase name and wordmark belong to their owner and are used here only to identify the service this plugin connects to; they are not licensed under this repository's license.
 
 ## Development
 
