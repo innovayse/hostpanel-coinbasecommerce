@@ -56,4 +56,15 @@ internal static class CoinbaseCommerceCurrencies
     {
         return Supported.FirstOrDefault(c => string.Equals(c.Alpha, alpha, StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// Finds a currency by its ISO 4217 numeric code, the form the host uses. The code must match exactly, leading
+    /// zeros included.
+    /// </summary>
+    /// <param name="numeric">The code; may be <see langword="null"/>.</param>
+    /// <returns>The currency, or <see langword="null"/> when the plugin does not price checkouts in it.</returns>
+    public static CoinbaseCommerceCurrency? FromNumeric(string? numeric)
+    {
+        return Supported.FirstOrDefault(c => string.Equals(c.Numeric, numeric, StringComparison.Ordinal));
+    }
 }

@@ -92,6 +92,30 @@ public sealed class CoinbaseCommerceRefundTests
     }
 
     /// <summary>
+    /// A host that names the currency of the payment gets the refund asked in that currency, whatever the setting
+    /// says, and a currency outside the list is refused before any call.
+    /// </summary>
+    [Fact]
+    public async Task Refund_IsAskedInTheCurrencyTheHostNames()
+    {
+        var harness = new GatewayHarness();
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", "25.00", "GBP"));
+        ReplyToRefund(
+            harness,
+            CoinbaseCommerceSamples.RefundResult(CoinbaseCommerceSamples.Refund(fiatCurrency: "GBP")));
+
+        await harness.Gateway.RefundAsync(Refund() with { Currency = "826" }, default);
+
+        using var body = JsonDocument.Parse(harness.Handler.Requests[1].Body);
+        Assert.Equal("GBP", body.RootElement.GetProperty("currency").GetString());
+
+        var other = new GatewayHarness();
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => other.Gateway.RefundAsync(Refund() with { Currency = "051" }, default));
+        Assert.Empty(other.Handler.Requests);
+    }
+
+    /// <summary>
     /// A refund Coinbase has already completed is accepted as made.
     /// </summary>
     [Fact]

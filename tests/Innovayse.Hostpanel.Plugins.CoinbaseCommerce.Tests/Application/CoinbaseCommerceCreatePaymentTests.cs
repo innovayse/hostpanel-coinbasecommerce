@@ -130,6 +130,40 @@ public sealed class CoinbaseCommerceCreatePaymentTests
     }
 
     /// <summary>
+    /// A host that names the invoice currency gets a checkout in that currency, whatever the setting says.
+    /// </summary>
+    [Fact]
+    public async Task CreatePayment_ChargesInTheInvoiceCurrencyTheHostNames()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { ["currency"] = "EUR" });
+        ReplyToCreate(harness, CoinbaseCommerceSamples.Checkout("ACTIVE", "25.00", "GBP"));
+
+        await harness.Gateway.CreatePaymentAsync(
+            CoinbaseCommerceSamples.Instruction with { Currency = "826" },
+            default);
+
+        using var body = JsonDocument.Parse(Assert.Single(harness.Handler.Requests).Body);
+        Assert.Equal("GBP", body.RootElement.GetProperty("currency").GetString());
+    }
+
+    /// <summary>
+    /// An invoice currency outside the list is refused before any call, and a bad fallback setting does not matter
+    /// when the host names the currency.
+    /// </summary>
+    [Fact]
+    public async Task CreatePayment_AnInvoiceCurrencyOutsideTheList_IsRefusedBeforeAnyCall()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?> { ["currency"] = "AMD" });
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => harness.Gateway.CreatePaymentAsync(
+                CoinbaseCommerceSamples.Instruction with { Currency = "051" },
+                default));
+
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
     /// A payment of nothing or less is refused before any call.
     /// </summary>
     /// <param name="amountMinor">The amount.</param>

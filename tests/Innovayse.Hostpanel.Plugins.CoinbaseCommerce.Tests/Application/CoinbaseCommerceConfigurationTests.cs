@@ -45,16 +45,20 @@ public sealed class CoinbaseCommerceConfigurationTests
     }
 
     /// <summary>
-    /// The gateway answers the numeric code of the currency of the setting, and accepts that currency alone.
+    /// The gateway answers the numeric code of the currency of the setting as its own, and accepts every currency of
+    /// its list by numeric code, but nothing else.
     /// </summary>
     [Fact]
-    public void Currency_IsTheOneTheSettingNames()
+    public void Currency_TheSettingIsTheFallback_AndEveryListedCurrencyIsAccepted()
     {
         var gateway = new GatewayHarness(With("currency", "GBP")).Gateway;
 
         Assert.Equal("826", gateway.CurrencyCode);
         Assert.True(gateway.AcceptsCurrency("826"));
-        Assert.False(gateway.AcceptsCurrency("978"));
+        Assert.True(gateway.AcceptsCurrency("978"));
+        Assert.True(gateway.AcceptsCurrency("036"));
+        Assert.False(gateway.AcceptsCurrency("051"));
+        Assert.False(gateway.AcceptsCurrency("36"));
         Assert.False(gateway.AcceptsCurrency("USD"));
         Assert.False(gateway.AcceptsCurrency(string.Empty));
     }
@@ -76,8 +80,8 @@ public sealed class CoinbaseCommerceConfigurationTests
     }
 
     /// <summary>
-    /// A currency the plugin cannot price in never throws while the host lists gateways: it answers a placeholder and
-    /// accepts no currency at all, in any case or spelling.
+    /// A fallback currency the plugin cannot price in never throws while the host lists gateways: it answers a
+    /// placeholder, and the currencies of the list are still accepted.
     /// </summary>
     /// <param name="value">The saved value.</param>
     [Theory]
@@ -86,14 +90,14 @@ public sealed class CoinbaseCommerceConfigurationTests
     [InlineData("USDC")]
     [InlineData("KWD")]
     [InlineData("nonsense")]
-    public void Currency_ThePluginCannotPriceIn_AcceptsNothingAndNeverThrows(string value)
+    public void Currency_ThePluginCannotPriceIn_AnswersAPlaceholderAndNeverThrows(string value)
     {
         var gateway = new GatewayHarness(With("currency", value)).Gateway;
 
         Assert.Equal(string.Empty, gateway.CurrencyCode);
         Assert.False(gateway.AcceptsCurrency(string.Empty));
-        Assert.False(gateway.AcceptsCurrency("978"));
-        Assert.False(gateway.AcceptsCurrency("840"));
+        Assert.True(gateway.AcceptsCurrency("978"));
+        Assert.True(gateway.AcceptsCurrency("840"));
     }
 
     /// <summary>
