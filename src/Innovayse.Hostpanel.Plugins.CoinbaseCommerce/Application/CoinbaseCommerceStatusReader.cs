@@ -28,11 +28,6 @@ internal sealed class CoinbaseCommerceStatusReader
     private readonly CoinbaseCommerceModeCheck _modeCheck;
 
     /// <summary>
-    /// The currency the plugin is set to.
-    /// </summary>
-    private readonly CoinbaseCommerceCurrency _currency;
-
-    /// <summary>
     /// Logger for the warnings written when an answer does not check out.
     /// </summary>
     private readonly ILogger _logger;
@@ -42,17 +37,14 @@ internal sealed class CoinbaseCommerceStatusReader
     /// </summary>
     /// <param name="client">The client to ask with.</param>
     /// <param name="modeCheck">Tells a checkout that never existed from one made in the other environment.</param>
-    /// <param name="currency">The currency the plugin is set to.</param>
     /// <param name="logger">Logger for the warnings written when an answer does not check out.</param>
     public CoinbaseCommerceStatusReader(
         ICoinbaseCommerceApi client,
         CoinbaseCommerceModeCheck modeCheck,
-        CoinbaseCommerceCurrency currency,
         ILogger logger)
     {
         _client = client;
         _modeCheck = modeCheck;
-        _currency = currency;
         _logger = logger;
     }
 
@@ -76,6 +68,6 @@ internal sealed class CoinbaseCommerceStatusReader
             return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, UnknownCheckoutText);
         }
 
-        return CoinbaseCommerceCheckoutStatusMapper.Map(checkout, requestedId, _currency, _logger);
+        return CoinbaseCommerceCheckoutStatusMapper.Map(checkout, requestedId, _logger);
     }
 }

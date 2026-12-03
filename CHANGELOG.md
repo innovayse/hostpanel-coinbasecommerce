@@ -6,6 +6,21 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+A minor release; `minHostVersion` is now 0.12.0 and the SDK moves from 3.11.0 to 3.19.0.
+
+### Added
+
+- Multi-currency. `AcceptsCurrency` accepts every currency of the list, a checkout is created in the invoice currency the host sends in `PaymentInstruction.Currency`, and a refund is asked in `RefundInstruction.Currency`. The `currency` setting is only the fallback for a host that sends none. A currency outside the list is refused before anything is sent to Coinbase.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.19.0, the manifest names it in `sdkPackageVersion`, and `minHostVersion` is 0.12.0, the first host release that ships it.
+- A status read takes the currency from the checkout itself: it must be a currency of the list, and it is the currency reported to the host, which refuses a payment in any currency but the invoice's. Before, the checkout had to be in the configured currency.
+- The `currency` setting texts, and the README, now describe it as the fallback currency.
+- The README records which SDK 3.19.0 additions the plugin uses and why `Reversed`, the failure reason and the refund state capability do not apply to this vendor.
+
 ## [1.3.2] - 2026-11-25
 
 ### Fixed

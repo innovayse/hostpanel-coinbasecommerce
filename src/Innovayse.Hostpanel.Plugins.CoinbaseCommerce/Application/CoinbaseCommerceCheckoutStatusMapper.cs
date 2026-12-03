@@ -13,7 +13,8 @@ internal static class CoinbaseCommerceCheckoutStatusMapper
 {
     /// <summary>
     /// Maps a checkout. Only a completed checkout is paid, and only when the answer checks out: it is the checkout that
-    /// was asked for, its original amount is a positive amount in the configured currency, read exactly. A partially
+    /// was asked for, its original amount is a positive amount, read exactly, in a currency the plugin prices in (the checkout's own,
+    /// which the host compares with the invoice). A partially
     /// refunded checkout is paid for what is left: the amount handed to the host is the original amount less the
     /// refunds that have not failed, so the host refuses a payment that is short. A refunded checkout is declined with
     /// a warning, because the host may still hold the credit and needs a look. Anything else that says paid is pending,
@@ -25,14 +26,12 @@ internal static class CoinbaseCommerceCheckoutStatusMapper
     /// </summary>
     /// <param name="checkout">The checkout as Coinbase reports it.</param>
     /// <param name="requestedId">The checkout id that was asked about.</param>
-    /// <param name="currency">The currency the plugin is set to.</param>
     /// <param name="logger">Logger for the warnings written when an answer does not check out.</param>
     /// <returns>The mapped status, with the checkout id as transaction id and the amount when paid.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The status is a member this method does not handle.</exception>
     public static GatewayPaymentStatus Map(
         CoinbaseCommerceCheckout checkout,
         string requestedId,
-        CoinbaseCommerceCurrency currency,
         ILogger logger)
     {
         if (!checkout.IsFor(requestedId))
@@ -53,7 +52,7 @@ internal static class CoinbaseCommerceCheckoutStatusMapper
         {
             case CoinbaseCommerceCheckoutStatus.Completed:
             case CoinbaseCommerceCheckoutStatus.PartiallyRefunded:
-                return MapPaid(checkout, status, currency, logger);
+                return MapPaid(checkout, status, logger);
             case CoinbaseCommerceCheckoutStatus.Refunded:
                 logger.LogWarning(
                     "Coinbase Commerce checkout {CheckoutId} is refunded in full, so it is reported as declined; "
@@ -79,11 +78,11 @@ internal static class CoinbaseCommerceCheckoutStatusMapper
     }
 
     /// <summary>
-    /// Maps a checkout Coinbase calls paid, failing closed when its currency or amounts do not check out.
+    /// Maps a checkout Coinbase calls paid, failing closed when its currency or amounts do not check out. The currency
+    /// reported to the host is the checkout's own, so the host refuses a payment in any currency but the invoice's.
     /// </summary>
     /// <param name="checkout">The checkout; its id was checked by the caller.</param>
     /// <param name="status">The parsed status; completed or partially refunded.</param>
-    /// <param name="currency">The currency the plugin is set to.</param>
     /// <param name="logger">Logger for the warning.</param>
     /// <returns>
     /// Paid with the amount that is left when the currency and the amounts are good, otherwise pending.
@@ -91,18 +90,18 @@ internal static class CoinbaseCommerceCheckoutStatusMapper
     private static GatewayPaymentStatus MapPaid(
         CoinbaseCommerceCheckout checkout,
         CoinbaseCommerceCheckoutStatus status,
-        CoinbaseCommerceCurrency currency,
         ILogger logger)
     {
         var raw = status.ToString();
+        var currency = CoinbaseCommerceCurrencies.FromAlpha(checkout.FiatCurrency);
         var originalMinor = 0L;
         var refundedMinor = 0L;
-        var checksOut = checkout.TryReadOriginalMinor(currency, out originalMinor)
-            && originalMinor > 0
-            && (status != CoinbaseCommerceCheckoutStatus.PartiallyRefunded
-                || CoinbaseCommerceRefundTotals.TrySum(checkout.Refunds, currency, out refundedMinor))
-            && refundedMinor < originalMinor;
-        if (!checksOut)
+        if (currency is null
+            || !checkout.TryReadOriginalMinor(currency, out originalMinor)
+            || originalMinor <= 0
+            || (status == CoinbaseCommerceCheckoutStatus.PartiallyRefunded
+                && !CoinbaseCommerceRefundTotals.TrySum(checkout.Refunds, currency, out refundedMinor))
+            || refundedMinor >= originalMinor)
         {
             logger.LogWarning(
                 "Coinbase Commerce checkout {CheckoutId} reads {Status} but its currency or amounts do "

@@ -37,8 +37,7 @@ public sealed class CoinbaseCommercePaymentGateway
 
     /// <summary>
     /// What <see cref="CurrencyCode"/> answers while the currency setting names a currency the plugin does not price
-    /// checkouts in. The property cannot answer nothing, so this is a placeholder only: <see cref="AcceptsCurrency"/>
-    /// answers false for every currency in that state, whatever the placeholder is.
+    /// checkouts in. The property cannot answer nothing, so this is a placeholder only.
     /// </summary>
     private const string NoCurrency = "";
 
@@ -105,27 +104,28 @@ public sealed class CoinbaseCommercePaymentGateway
     /// <inheritdoc/>
     /// <remarks>
     /// Never throws, so the host can list gateways whatever is saved: a currency setting the plugin cannot price
-    /// checkouts in answers a placeholder, <see cref="AcceptsCurrency"/> refuses every currency, and
-    /// <see cref="CreatePaymentAsync"/> refuses the payment with a message that names the setting.
+    /// checkouts in answers a placeholder. The setting is only the fallback currency for a host that does not say which
+    /// currency an invoice is in, see <see cref="AcceptsCurrency"/>.
     /// </remarks>
     public string CurrencyCode => ConfiguredCurrency()?.Numeric ?? NoCurrency;
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Only the one currency the setting names is accepted. While the setting names a currency the plugin does not
-    /// price checkouts in, no currency is accepted, so the host does not offer the gateway for any invoice. Never
-    /// throws.
+    /// Every currency the plugin prices checkouts in is accepted, because Coinbase converts any of them on the same
+    /// account and each invoice is charged in its own currency (<see cref="PaymentInstruction.Currency"/>). The
+    /// <c>currency</c> setting only decides the currency of a host that does not send one. Never throws.
     /// </remarks>
     public bool AcceptsCurrency(string currencyNumeric)
     {
-        return ConfiguredCurrency() is { } currency && currency.Numeric == currencyNumeric;
+        return CoinbaseCommerceCurrencies.FromNumeric(currencyNumeric) is not null;
     }
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
     /// <exception cref="ArgumentException">
-    /// The order number is empty or longer than Coinbase takes, or the return URL is not an absolute https address.
+    /// The order number is empty or longer than Coinbase takes, the return URL is not an absolute https address, or the
+    /// instruction names a currency the plugin does not price checkouts in.
     /// </exception>
     /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
     /// <exception cref="CoinbaseCommerceApiException">Coinbase refused the call or could not be reached.</exception>
@@ -158,7 +158,7 @@ public sealed class CoinbaseCommercePaymentGateway
             throw new ArgumentException("The return URL must be an absolute https address.", nameof(instruction));
         }
 
-        var currency = _settings.Currency();
+        var currency = ChargeCurrency(instruction.Currency);
         var client = CreateClient(_settings.Mode());
         var idempotencyKey = CoinbaseCommerceRequestIds.ForCheckout(instruction.OrderNumber);
         var checkout = await client.CreateCheckoutAsync(instruction, currency, idempotencyKey, ct);
@@ -204,11 +204,7 @@ public sealed class CoinbaseCommercePaymentGateway
     {
         RequireCheckoutId(gatewayOrderId);
         var mode = _settings.Mode();
-        var reader = new CoinbaseCommerceStatusReader(
-            CreateClient(mode),
-            ModeCheckFor(mode),
-            _settings.Currency(),
-            _logger);
+        var reader = new CoinbaseCommerceStatusReader(CreateClient(mode), ModeCheckFor(mode), _logger);
         return await reader.ReadAsync(gatewayOrderId, ct);
     }
 
@@ -226,7 +222,8 @@ public sealed class CoinbaseCommercePaymentGateway
     /// The amount is not above zero, or the amount already refunded is negative.
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// The checkout id is not one Coinbase writes, or the refund id is blank.
+    /// The checkout id is not one Coinbase writes, the refund id is blank, or the instruction names a currency the
+    /// plugin does not price checkouts in.
     /// </exception>
     /// <exception cref="InvalidOperationException">A setting is missing or wrong.</exception>
     /// <exception cref="CoinbaseCommerceRefusalException">
@@ -246,7 +243,7 @@ public sealed class CoinbaseCommercePaymentGateway
         var refunds = new CoinbaseCommerceRefunds(
             CreateClient(mode),
             ModeCheckFor(mode),
-            _settings.Currency(),
+            ChargeCurrency(instruction.Currency),
             _logger);
         return await refunds.RefundAsync(
             instruction.GatewayOrderId,
@@ -296,8 +293,8 @@ public sealed class CoinbaseCommercePaymentGateway
     /// <remarks>
     /// The check behind the admin's Test Connection button. It makes one authenticated call in the mode of the plugin,
     /// so a rejected API key shows as unavailable and a working key shows the mode it was accepted in. A missing or
-    /// malformed setting is unavailable without a call, and a currency the plugin cannot price in makes the plugin
-    /// degraded, because the host offers it for no invoice. The detail never carries a key, a token or an answer.
+    /// malformed setting is unavailable without a call, and a fallback currency the plugin cannot price in makes the
+    /// plugin degraded, because a host that does not name the invoice currency cannot use it. The detail never carries a key, a token or an answer.
     /// </remarks>
     public async Task<PluginStatusReport> GetStatusAsync(CancellationToken ct)
     {
@@ -331,7 +328,8 @@ public sealed class CoinbaseCommercePaymentGateway
             ? new PluginStatusReport(
                 PluginHealth.Degraded,
                 $"Coinbase accepted the API key for the {modeName} mode, but the currency setting names a currency "
-                + "the plugin does not price checkouts in, so no invoice is offered Coinbase.")
+                + "the plugin does not price checkouts in, so a host that does not name the invoice currency cannot "
+                + "pay through it.")
             : new PluginStatusReport(
                 PluginHealth.Healthy, $"Coinbase accepted the API key for the {modeName} mode.");
     }
@@ -366,6 +364,30 @@ public sealed class CoinbaseCommercePaymentGateway
         {
             throw new ArgumentException("The gateway order id is not a Coinbase checkout id.", nameof(checkoutId));
         }
+    }
+
+    /// <summary>
+    /// Gets the currency a payment or a refund is made in: the one the host names, or the <c>currency</c> setting when
+    /// the host names none (a host older than SDK 3.19.0). It is read before anything is sent to Coinbase, so a currency
+    /// the plugin does not price in creates nothing.
+    /// </summary>
+    /// <param name="numeric">The ISO 4217 numeric code the host sent; <see langword="null"/> when it sent none.</param>
+    /// <returns>The currency.</returns>
+    /// <exception cref="ArgumentException"><paramref name="numeric"/> is a currency the plugin does not price in.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The host named no currency and the <c>currency</c> setting names one the plugin does not price in.
+    /// </exception>
+    private CoinbaseCommerceCurrency ChargeCurrency(string? numeric)
+    {
+        if (numeric is null)
+        {
+            return _settings.Currency();
+        }
+
+        return CoinbaseCommerceCurrencies.FromNumeric(numeric)
+            ?? throw new ArgumentException(
+                "Coinbase Commerce: the invoice currency is not one this plugin prices checkouts in.",
+                nameof(numeric));
     }
 
     /// <summary>

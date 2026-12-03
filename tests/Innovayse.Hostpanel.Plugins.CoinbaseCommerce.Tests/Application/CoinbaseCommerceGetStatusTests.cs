@@ -221,7 +221,7 @@ public sealed class CoinbaseCommerceGetStatusTests
     [InlineData(null, "EUR")]
     [InlineData("25.00", null)]
     [InlineData(null, null)]
-    [InlineData("25.00", "USD")]
+    [InlineData("25.00", "AMD")]
     [InlineData("25.00", "eur")]
     [InlineData("25.00", " EUR")]
     [InlineData("0.00", "EUR")]
@@ -257,19 +257,20 @@ public sealed class CoinbaseCommerceGetStatusTests
     }
 
     /// <summary>
-    /// A completed checkout in a currency other than the one the plugin is set to is not paid, even when the amount is
-    /// good: the host would otherwise credit another currency.
+    /// A completed checkout in a listed currency other than the fallback setting is paid in its own currency, which the
+    /// host compares with the invoice.
     /// </summary>
     [Fact]
-    public async Task GetStatus_CompletedInAnotherCurrencyThanTheSetting_IsNotPaid()
+    public async Task GetStatus_CompletedInAnotherListedCurrencyThanTheSetting_IsPaidInThatCurrency()
     {
         var harness = new GatewayHarness(new Dictionary<string, string?> { ["currency"] = "USD" });
-        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", "25.00", "EUR"));
+        harness.ReplyToRead(CoinbaseCommerceSamples.Checkout("COMPLETED", "25.00", "GBP"));
 
         var status = await harness.Gateway.GetStatusAsync(CoinbaseCommerceSamples.CheckoutId, default);
 
-        Assert.Equal(GatewayPaymentState.Pending, status.State);
-        Assert.Single(harness.Logger.Warnings);
+        Assert.Equal(GatewayPaymentState.Paid, status.State);
+        Assert.Equal(2500, status.AmountMinor);
+        Assert.Equal("826", status.Currency);
     }
 
     /// <summary>

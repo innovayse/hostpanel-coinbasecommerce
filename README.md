@@ -10,7 +10,7 @@
 A payment gateway plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse. It is called Coinbase Commerce for the product it replaces, but it calls the Checkouts API of Coinbase Business, the name the vendor uses today for the hosted checkouts; the older Commerce charges API is not used. Clients pay an invoice in crypto on Coinbase's own hosted payment page, priced in the invoice currency; the plugin reports the state of the payment to the host and refunds a paid payment on request. It is an external plugin: a separate .NET class library that references only the published `Hostpanel.Sdk` package.
 
 - Plugin id: `coinbasecommerce`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: the Checkouts API of Coinbase Business, on `https://business.coinbase.com/api/v1/checkouts` (live) and `https://business.coinbase.com/sandbox/api/v1/checkouts` (sandbox).
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
@@ -52,7 +52,7 @@ Configured on the Integrations page after installing the plugin.
 | `mode` | select: `sandbox`, `live` | yes | Which environment is called. The two use the same host and the same API keys and differ by the `/sandbox` path segment. An empty value means sandbox; any other value (even `Live` in another case) is refused, so a typo cannot reach real money. The labels are shown in English, Russian and Armenian. |
 | `api_key_name` | text | yes | The name of the API key, for example `organizations/{organization-id}/apiKeys/{key-id}`. Visible ASCII, no space, at most 256 characters. |
 | `api_key_secret` | secret | yes | The private key of that API key, the PEM text that starts with `-----BEGIN EC PRIVATE KEY-----`. It may be pasted on one line with `\n` in place of each line break. Stored encrypted by the host and never logged. A text that is not the PEM of a P-256 key is refused before any call, and the message does not repeat it. |
-| `currency` | select (32 currencies) | yes | The one currency the plugin prices invoices in. The host offers Coinbase Commerce only for invoices in this currency. While the saved currency is one the plugin cannot price in, the gateway reports an empty currency code that matches no invoice (it never throws while the host lists gateways), and a payment is refused with a message naming the setting. The code must equal the listed code exactly, case included. |
+| `currency` | select (32 currencies) | yes | The fallback currency, for a host that does not say which currency an invoice is in. Every currency of the list is accepted and each invoice is charged in its own currency (see "Decisions on what the SDK offers"). While the saved currency is one the plugin cannot price in, the gateway reports an empty currency code (it never throws while the host lists gateways), and a payment from a host that names no currency is refused with a message naming the setting. The code must equal the listed code exactly, case included. |
 | `webhook_secret` | secret | no | The secret Coinbase returns for a webhook subscription. Empty refuses every webhook, and payments are then recorded by the regular check only. Stored encrypted by the host and never logged. See "Webhook". |
 
 A checkout made in one environment is unknown in the other. The plugin tells such a checkout from one that never existed by asking the other environment with the same key; the key needs no second setting.
@@ -119,7 +119,12 @@ Version 1.3.0 reads the SDK 3.11.0 additions that suit this vendor and leaves ou
 - `PayerEmail`, `PayerName`, `PayerPhone`, `ClientTaxId` and `BillingCountry` are not sent. The create call documents no payer or billing field, and personal data must not go into free-form metadata.
 - `Lines` is not sent, because no line item field is documented for a checkout. The description already carries the invoice text.
 - `SavedMethod.Kind` and `IStoredCredentialPlugin` do not apply: a hosted checkout has no stored payer method.
-- Only one currency can be saved, because SDK 3.11.0 adds no multi-value setting.
+
+Version 1.4.0 moves to SDK 3.19.0 and reads what it adds:
+
+- Multi-currency. `AcceptsCurrency` accepts every currency of the list, a checkout is created in the invoice currency the host sends in `PaymentInstruction.Currency`, and a refund is asked in `RefundInstruction.Currency`; the `currency` setting is only the fallback when the host sends none. A status read takes the currency from the checkout itself, which must be one of the list and is reported to the host, which refuses any currency but the invoice's. A currency outside the list is refused before anything is sent to Coinbase. This also closes the issue item about a multi-value currency setting, which no setting type is needed for any more.
+- `GatewayPaymentState.Reversed` and `GatewayPaymentStatus.FailureReason` are not used: the Checkouts API reports no charge-back and no decline code, so there is nothing true to report. A fully refunded checkout stays declined with a warning.
+- `IPaymentRefundStatePlugin` is not used: a refund is accepted as `PENDING` or `COMPLETED` and Coinbase pays it back without a step by the merchant, so the existing call and its retry mark already cover it.
 - Refunds made outside the panel are already counted: the checkout read returns all its refunds, including those made in the Coinbase dashboard, and the plugin fails closed as described under Refund.
 
 ## Release checks in the sandbox
