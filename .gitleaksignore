@@ -1,0 +1,3 @@
+# gitleaks false positives, reviewed: test fixtures with synthetic or documented sample values, PEM marker strings, format samples and character alphabets. No live credential.
+8f4f974862117ed8a3c6e773b739fd68067f4d90:src/Innovayse.Hostpanel.Plugins.CoinbaseCommerce/plugin.json:private-key:210
+8f4f974862117ed8a3c6e773b739fd68067f4d90:tests/Innovayse.Hostpanel.Plugins.CoinbaseCommerce.Tests/Domain/CoinbaseCommerceApiKeysTests.cs:private-key:54
